@@ -39,12 +39,22 @@ public final class LocationMath {
         double sumWeight = 0.0;
         double sumX = 0.0;
         double sumY = 0.0;
-        float maxAcc = 0f;
+        double weightedAcc = 0.0;
+        int strongCount = 0;
+        boolean has5g = false;
         for (WalkData.Sample sample : samples) {
-            if (!finite(sample.lat, sample.lon)) {
+            if (sample.channel > 14) {
+                has5g = true;
+            }
+        }
+        // Only the strongest band (within 8 dB of the peak) locates the source:
+        // samples far away only add noise and pull every AP to the walk center.
+        int threshold = bestRssi - 8;
+        for (WalkData.Sample sample : samples) {
+            if (!finite(sample.lat, sample.lon) || sample.rssi < threshold) {
                 continue;
             }
-            double signalWeight = Math.pow(10.0, (sample.rssi - bestRssi) / 10.0);
+            double signalWeight = Math.pow(10.0, (sample.rssi - bestRssi) / 5.0);
             float acc = sample.accuracyM > 0f ? sample.accuracyM : 15f;
             double weight = signalWeight / Math.max(5.0, acc);
             double x = (sample.lon - ref.lon) * METERS_PER_DEG_LON * cosLat;
@@ -52,11 +62,10 @@ public final class LocationMath {
             sumWeight += weight;
             sumX += x * weight;
             sumY += y * weight;
-            if (acc > maxAcc) {
-                maxAcc = acc;
-            }
+            weightedAcc += acc * weight;
+            strongCount++;
         }
-        if (sumWeight <= 0.0) {
+        if (sumWeight <= 0.0 || strongCount == 0) {
             return out;
         }
 
@@ -64,10 +73,10 @@ public final class LocationMath {
         double estY = sumY / sumWeight;
         double variance = 0.0;
         for (WalkData.Sample sample : samples) {
-            if (!finite(sample.lat, sample.lon)) {
+            if (!finite(sample.lat, sample.lon) || sample.rssi < threshold) {
                 continue;
             }
-            double signalWeight = Math.pow(10.0, (sample.rssi - bestRssi) / 10.0);
+            double signalWeight = Math.pow(10.0, (sample.rssi - bestRssi) / 5.0);
             float acc = sample.accuracyM > 0f ? sample.accuracyM : 15f;
             double weight = signalWeight / Math.max(5.0, acc);
             double x = (sample.lon - ref.lon) * METERS_PER_DEG_LON * cosLat - estX;
@@ -75,7 +84,11 @@ public final class LocationMath {
             variance += weight * (x * x + y * y);
         }
         double rms = Math.sqrt(variance / sumWeight);
-        float radius = (float) Math.max(12.0, Math.min(300.0, rms + Math.min(50.0, maxAcc)));
+        double avgAcc = weightedAcc / sumWeight;
+        // Normal APs are ~30-50 m away indoors on 2.4 GHz, ~10-20 m on 5 GHz.
+        double cap = has5g ? 45.0 : 80.0;
+        float radius = (float) Math.max(5.0,
+                Math.min(cap, rms + Math.min(25.0, avgAcc)));
         out.valid = true;
         out.lat = ref.lat + estY / METERS_PER_DEG_LAT;
         out.lon = ref.lon + estX / (METERS_PER_DEG_LON * cosLat);

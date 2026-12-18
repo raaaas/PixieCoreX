@@ -413,25 +413,27 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
                 marker.key = track.key();
                 marker.lat = estimate.lat;
                 marker.lon = estimate.lon;
-                marker.label = markerLabel(track);
+                marker.label = markerLabel(track, estimate.bestRssi);
                 marker.color = markerColor(estimate.bestRssi);
                 marker.client = track.isClient();
                 boolean isSelected = selected != null
                         && track.key().equalsIgnoreCase(selected.key());
                 marker.selected = isSelected;
                 marker.showLabel = true;
-                marker.radiusM = estimate.radiusM;
+                marker.radiusM = isSelected ? estimate.radiusM : 0f;
                 marker.radiusColor = marker.color;
                 markers.add(marker);
-                for (WalkData.Sample sample : track.samples) {
+            }
+            Collections.sort(markers, (a, b) -> Boolean.compare(a.selected, b.selected));
+            b.map.setPath(session.path);
+            b.map.setMarkers(markers);
+            if (selected != null) {
+                for (WalkData.Sample sample : selected.samples) {
                     if (LocationMath.finite(sample.lat, sample.lon)) {
                         heat.add(new OsmMapView.HeatSample(sample.lat, sample.lon, sample.rssi));
                     }
                 }
             }
-            Collections.sort(markers, (a, b) -> Boolean.compare(a.selected, b.selected));
-            b.map.setPath(session.path);
-            b.map.setMarkers(markers);
             b.map.setHeatSamples(heat);
             renderTarget(selected, selected == null
                     ? null : LocationMath.estimate(selected.samples));
@@ -504,12 +506,15 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
         }
     }
 
-    private static String markerLabel(WalkData.Track track) {
+    private static String markerLabel(WalkData.Track track, int bestRssi) {
+        String base;
         if (track.isAp()) {
-            return track.name == null || track.name.trim().isEmpty() ? "(hidden)" : track.name;
+            base = track.name == null || track.name.trim().isEmpty() ? "(hidden)" : track.name;
+        } else {
+            String id = track.id == null ? "" : track.id;
+            base = id.length() > 11 ? "C " + id.substring(id.length() - 11) : "C " + id;
         }
-        String id = track.id == null ? "" : track.id;
-        return id.length() > 11 ? "C " + id.substring(id.length() - 11) : "C " + id;
+        return base + " " + bestRssi;
     }
 
     private static int markerColor(int rssi) {
