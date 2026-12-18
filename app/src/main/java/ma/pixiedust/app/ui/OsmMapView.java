@@ -223,6 +223,11 @@ public class OsmMapView extends View {
         invalidate();
     }
 
+    public void zoomBy(double delta) {
+        double next = clampZoom(zoom + delta);
+        zoomAround(getWidth() / 2f, getHeight() / 2f, next);
+    }
+
     public void fitBounds(List<double[]> points) {
         if (points == null || points.isEmpty()) {
             return;
@@ -753,7 +758,7 @@ public class OsmMapView extends View {
     }
 
     private static double clampZoom(double value) {
-        return Math.max(2.0, Math.min(18.8, value));
+        return Math.max(2.0, Math.min(21.0, value));
     }
 
     private static double normalizeLon(double lon) {

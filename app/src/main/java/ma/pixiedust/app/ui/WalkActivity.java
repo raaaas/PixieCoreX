@@ -119,6 +119,8 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
         });
         b.btnBack.setOnClickListener(v -> finish());
         b.btnCenter.setOnClickListener(v -> centerOnSelectedOrUser());
+        b.btnZoomIn.setOnClickListener(v -> b.map.zoomBy(1.0));
+        b.btnZoomOut.setOnClickListener(v -> b.map.zoomBy(-1.0));
         b.btnTargets.setOnClickListener(v -> showTargetsDialog());
         b.targetCard.setOnClickListener(v -> showTargetsDialog());
         b.btnSessions.setOnClickListener(v -> showSessionsDialog());
@@ -392,18 +394,16 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
         }
 
         WalkData.Track selected = null;
-        if (session != null) {
+        if (session != null && !selectedKey.isEmpty()) {
             selected = session.findKey(selectedKey);
-            if (selected == null && !session.tracks.isEmpty()) {
-                selected = pickDefaultTrack(session);
-                selectedKey = selected == null ? "" : selected.key();
+            if (selected == null) {
+                selectedKey = "";
             }
         }
 
         List<OsmMapView.Marker> markers = new ArrayList<>();
         List<OsmMapView.HeatSample> heat = new ArrayList<>();
         if (session != null) {
-            int shownLabels = 0;
             for (WalkData.Track track : session.tracks) {
                 WalkData.Estimate estimate = LocationMath.estimate(track.samples);
                 if (!estimate.valid) {
@@ -419,27 +419,19 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
                 boolean isSelected = selected != null
                         && track.key().equalsIgnoreCase(selected.key());
                 marker.selected = isSelected;
-                marker.showLabel = isSelected
-                        || (track.isAp() && shownLabels < 4 && estimate.bestRssi >= -85);
-                if (marker.showLabel && !isSelected) {
-                    shownLabels++;
-                }
-                if (isSelected) {
-                    marker.radiusM = estimate.radiusM;
-                    marker.radiusColor = marker.color;
-                }
+                marker.showLabel = true;
+                marker.radiusM = estimate.radiusM;
+                marker.radiusColor = marker.color;
                 markers.add(marker);
-            }
-            Collections.sort(markers, (a, b) -> Boolean.compare(a.selected, b.selected));
-            b.map.setPath(session.path);
-            b.map.setMarkers(markers);
-            if (selected != null) {
-                for (WalkData.Sample sample : selected.samples) {
+                for (WalkData.Sample sample : track.samples) {
                     if (LocationMath.finite(sample.lat, sample.lon)) {
                         heat.add(new OsmMapView.HeatSample(sample.lat, sample.lon, sample.rssi));
                     }
                 }
             }
+            Collections.sort(markers, (a, b) -> Boolean.compare(a.selected, b.selected));
+            b.map.setPath(session.path);
+            b.map.setMarkers(markers);
             b.map.setHeatSamples(heat);
             renderTarget(selected, selected == null
                     ? null : LocationMath.estimate(selected.samples));
@@ -510,34 +502,6 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
         } else {
             b.targetLocation.setText(R.string.walk_target_no_location);
         }
-    }
-
-    private WalkData.Track pickDefaultTrack(WalkData.Session session) {
-        WalkData.Track best = null;
-        for (WalkData.Track track : session.tracks) {
-            if (best == null) {
-                best = track;
-                continue;
-            }
-            boolean hasSamples = !track.samples.isEmpty();
-            boolean bestHasSamples = !best.samples.isEmpty();
-            if (hasSamples != bestHasSamples) {
-                if (hasSamples) {
-                    best = track;
-                }
-                continue;
-            }
-            if (track.bestRssi != best.bestRssi) {
-                if (track.bestRssi > best.bestRssi) {
-                    best = track;
-                }
-                continue;
-            }
-            if (track.isAp() && !best.isAp()) {
-                best = track;
-            }
-        }
-        return best;
     }
 
     private static String markerLabel(WalkData.Track track) {
