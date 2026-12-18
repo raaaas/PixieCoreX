@@ -16,12 +16,17 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
+import ma.pixiedust.app.PixieApp;
 import ma.pixiedust.app.R;
 import ma.pixiedust.app.core.Data;
+import ma.pixiedust.app.core.HistoryStore;
 import ma.pixiedust.app.core.KnownModels;
 import ma.pixiedust.app.databinding.ItemApBinding;
 
@@ -34,6 +39,8 @@ public class ApAdapter extends RecyclerView.Adapter<ApAdapter.VH> {
 
     private final OnOpen onOpen;
     private final String hidden;
+    private final Context context;
+    private final Map<String, HistoryStore.Entry> savedByBssid = new HashMap<>();
     private final Set<String> animated = new HashSet<>();
     private List<Data.AccessPoint> items = Collections.emptyList();
     /** What each row shows now, so an in-place field change still rebinds it. */
@@ -41,8 +48,41 @@ public class ApAdapter extends RecyclerView.Adapter<ApAdapter.VH> {
     private boolean animateNextSubmit;
 
     public ApAdapter(Context context, OnOpen onOpen) {
+        this.context = context.getApplicationContext();
         this.onOpen = onOpen;
         this.hidden = context.getString(R.string.scan_hidden);
+        reloadSaved();
+    }
+
+    public void refreshSaved() {
+        reloadSaved();
+        notifyDataSetChanged();
+    }
+
+    private void reloadSaved() {
+        savedByBssid.clear();
+        try {
+            List<HistoryStore.Entry> entries = PixieApp.from(context).repo().history().all();
+            for (HistoryStore.Entry entry : entries) {
+                if (entry == null || entry.isHandshake()
+                        || entry.bssid == null || entry.bssid.trim().isEmpty()) {
+                    continue;
+                }
+                boolean hasPsk = entry.psk != null && !entry.psk.trim().isEmpty();
+                boolean hasPin = entry.pin != null && !entry.pin.trim().isEmpty();
+                if (!hasPsk && !hasPin) {
+                    continue;
+                }
+                String key = entry.bssid.trim().toUpperCase(Locale.US);
+                HistoryStore.Entry old = savedByBssid.get(key);
+                boolean oldPsk = old != null && old.psk != null && !old.psk.trim().isEmpty();
+                if (old == null || (!oldPsk && hasPsk)) {
+                    savedByBssid.put(key, entry);
+                }
+            }
+        } catch (Exception ignored) {
+            // A broken history cache must not break the scan list.
+        }
     }
 
     /**
@@ -58,6 +98,7 @@ public class ApAdapter extends RecyclerView.Adapter<ApAdapter.VH> {
         if (list == null || list == items) {
             return;
         }
+        reloadSaved();
         List<Data.AccessPoint> old = items;
         List<String> oldSignatures = signatures;
         List<String> newSignatures = new ArrayList<>(list.size());
@@ -101,12 +142,13 @@ public class ApAdapter extends RecyclerView.Adapter<ApAdapter.VH> {
     }
 
     /** Every field a row draws, so a change is never missed by the diff. */
-    private static String signature(Data.AccessPoint ap) {
+    private String signature(Data.AccessPoint ap) {
+        String key = ap.bssid == null ? "" : ap.bssid.toUpperCase(Locale.US);
         return ap.ssid + '\u0001' + ap.rssi + '\u0001' + ap.channel
                 + '\u0001' + ap.encryption + '\u0001' + ap.wps
                 + '\u0001' + ap.wpsVersion + '\u0001' + ap.vendor
                 + '\u0001' + ap.model + '\u0001' + ap.clients
-                + '\u0001' + ap.locked;
+                + '\u0001' + ap.locked + '\u0001' + savedByBssid.containsKey(key);
     }
 
     /** The dBm figure takes the bars' colour, so strength reads at a glance. */
@@ -178,8 +220,13 @@ public class ApAdapter extends RecyclerView.Adapter<ApAdapter.VH> {
         // A model from the offline known list: the network name goes green and a
         // small "Pixie" pill sits next to WPS, so the target stands out in a scan.
         boolean pixieModel = KnownModels.matches(context, model);
-        b.ssidText.setTextColor(context.getColor(pixieModel ? R.color.green : R.color.ink));
-        b.pixiePill.setVisibility(pixieModel && ap.wps ? View.VISIBLE : View.GONE);
+        String bssidKey = ap.bssid == null ? "" : ap.bssid.toUpperCase(Locale.US);
+        boolean recovered = savedByBssid.containsKey(bssidKey);
+        b.ssidText.setTextColor(context.getColor(pixieModel || recovered
+                ? R.color.green : R.color.ink));
+        b.savedPill.setVisibility(recovered ? View.VISIBLE : View.GONE);
+        b.pixiePill.setVisibility(pixieModel && ap.wps && !recovered
+                ? View.VISIBLE : View.GONE);
 
         b.wpsPill.setVisibility(ap.wps ? android.view.View.VISIBLE : android.view.View.GONE);
         b.lockPill.setVisibility(ap.locked ? android.view.View.VISIBLE : android.view.View.GONE);

@@ -45,6 +45,22 @@
                     android:textAppearance="@style/TextAppearance.PixieDust.Title" />
 
                 <TextView
+                    android:id="@+id/savedPill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_pill_green"
+                    android:paddingStart="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="2dp"
+                    android:text="@string/scan_recovered"
+                    android:textColor="@color/green"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <TextView
                     android:id="@+id/wpsPill"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

@@ -124,6 +124,7 @@ public class ScanActivity extends AppCompatActivity implements Repo.Listener {
         super.onResume();
         repo.addListener(this);
         repo.setForeground(true);
+        adapter.refreshSaved();
         if (!prefs.isDisclaimerAccepted()) {
             if (!disclaimerLaunched) {
                 disclaimerLaunched = true;

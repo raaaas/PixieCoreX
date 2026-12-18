@@ -195,6 +195,44 @@
                     android:text="@string/walk_target_none_body"
                     android:textAppearance="@style/TextAppearance.PixieDust.Caption" />
 
+                <LinearLayout
+                    android:id="@+id/signalRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ma.pixiedust.app.ui.SignalBarsView
+                        android:id="@+id/signalBars"
+                        android:layout_width="32dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@string/cd_signal" />
+
+                    <TextView
+                        android:id="@+id/signalNow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:fontFamily="monospace"
+                        android:text="@string/walk_signal_none"
+                        android:textColor="@color/ink"
+                        android:textSize="19sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/signalTrend"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textAppearance="@style/TextAppearance.PixieDust.Caption"
+                        android:textColor="@color/ink_soft"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
                 <TextView
                     android:id="@+id/targetLocation"
                     android:layout_width="match_parent"

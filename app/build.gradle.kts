@@ -24,6 +24,8 @@ val signStoreFile = (signingValue("storeFile", "KEYSTORE_PATH") ?: "pixie-releas
 val signStorePassword = signingValue("storePassword", "STORE_PASSWORD")
 val signKeyAlias = signingValue("keyAlias", "KEY_ALIAS") ?: "pixiedust"
 val signKeyPassword = signingValue("keyPassword", "KEY_PASSWORD") ?: signStorePassword
+val ciDebugStore = System.getenv("DEBUG_KEYSTORE_PATH")?.let { File(it) }
+    ?.takeIf { it.exists() }
 
 android {
     namespace = "ma.pixiedust.app"
@@ -51,6 +53,14 @@ android {
                 this.keyPassword = signKeyPassword
             }
         }
+        if (ciDebugStore != null) {
+            create("ciDebug") {
+                storeFile = ciDebugStore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {
@@ -66,6 +76,9 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             isMinifyEnabled = false
+            if (ciDebugStore != null) {
+                signingConfig = signingConfigs.getByName("ciDebug")
+            }
         }
     }
 

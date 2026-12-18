@@ -400,6 +400,10 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
                 selectedKey = "";
             }
         }
+        if (selected == null && session != null && !session.tracks.isEmpty()) {
+            selected = pickMeterTrack(session);
+            selectedKey = selected == null ? "" : selected.key();
+        }
 
         List<OsmMapView.Marker> markers = new ArrayList<>();
         List<OsmMapView.HeatSample> heat = new ArrayList<>();
@@ -420,7 +424,7 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
                         && track.key().equalsIgnoreCase(selected.key());
                 marker.selected = isSelected;
                 marker.showLabel = true;
-                marker.radiusM = isSelected ? estimate.radiusM : 0f;
+                marker.radiusM = 0f;
                 marker.radiusColor = marker.color;
                 markers.add(marker);
             }
@@ -445,6 +449,7 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
         }
         b.map.setUserLocation(repo.gpsLatitude(), repo.gpsLongitude(),
                 repo.gpsAccuracy(), repo.hasGpsFix());
+        renderSignalMeter(selected);
         if (needsFitAfterWalk && session != null
                 && (!session.tracks.isEmpty() || !session.path.isEmpty())) {
             needsFitAfterWalk = false;
@@ -475,8 +480,10 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
             b.targetTitle.setText(R.string.walk_target_none_title);
             b.targetMeta.setText(R.string.walk_target_none_body);
             b.targetLocation.setVisibility(android.view.View.GONE);
+            b.signalRow.setVisibility(android.view.View.GONE);
             return;
         }
+        b.signalRow.setVisibility(android.view.View.VISIBLE);
         if (track.isAp()) {
             b.targetTitle.setText(track.name == null || track.name.trim().isEmpty()
                     ? getString(R.string.scan_hidden) : track.name);
@@ -500,9 +507,60 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
         b.targetLocation.setVisibility(android.view.View.VISIBLE);
         if (estimate != null && estimate.valid) {
             b.targetLocation.setText(getString(R.string.walk_target_location,
-                    estimate.lat, estimate.lon, estimate.radiusM));
+                    estimate.lat, estimate.lon));
         } else {
             b.targetLocation.setText(R.string.walk_target_no_location);
+        }
+    }
+
+    private WalkData.Track pickMeterTrack(WalkData.Session session) {
+        WalkData.Track best = null;
+        for (WalkData.Track track : session.tracks) {
+            if (track.samples.isEmpty()) {
+                continue;
+            }
+            if (best == null) {
+                best = track;
+                continue;
+            }
+            boolean bestAp = best.isAp();
+            if (track.isAp() != bestAp) {
+                if (track.isAp()) {
+                    best = track;
+                }
+                continue;
+            }
+            if (track.bestRssi > best.bestRssi) {
+                best = track;
+            }
+        }
+        return best;
+    }
+
+    private void renderSignalMeter(WalkData.Track track) {
+        if (track == null || track.samples.isEmpty()) {
+            b.signalBars.setRssi(-120);
+            b.signalNow.setText(R.string.walk_signal_none);
+            b.signalNow.setTextColor(getColor(R.color.ink_soft));
+            b.signalTrend.setText("");
+            return;
+        }
+        int size = track.samples.size();
+        int current = track.samples.get(size - 1).rssi;
+        int previous = size > 1 ? track.samples.get(size - 2).rssi : current;
+        int delta = current - previous;
+        b.signalBars.setRssi(current);
+        b.signalNow.setText(current + " dBm");
+        b.signalNow.setTextColor(getColor(R.color.ink));
+        if (delta >= 2) {
+            b.signalTrend.setText(getString(R.string.walk_trend_closer, delta));
+            b.signalTrend.setTextColor(getColor(R.color.green));
+        } else if (delta <= -2) {
+            b.signalTrend.setText(getString(R.string.walk_trend_farther, delta));
+            b.signalTrend.setTextColor(getColor(R.color.red));
+        } else {
+            b.signalTrend.setText(R.string.walk_trend_steady);
+            b.signalTrend.setTextColor(getColor(R.color.ink_soft));
         }
     }
 

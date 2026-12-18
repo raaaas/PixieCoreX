@@ -23,6 +23,7 @@
     <string name="scan_dbm">%1$d dBm</string>
     <string name="scan_wps">WPS</string>
     <string name="scan_pixie">Pixie</string>
+    <string name="scan_recovered">Recovered</string>
     <string name="scan_wps_lock">locked</string>
     <string name="btn_drivers">Adapter</string>
     <string name="btn_settings">Settings</string>
@@ -741,8 +742,12 @@
     <string name="walk_target_client_title">Client %1$s</string>
     <string name="walk_target_client_meta">%1$s · best %2$d dBm · %3$d samples</string>
     <string name="walk_target_client_unknown_ap">AP unknown</string>
-    <string name="walk_target_location">≈ %1$.5f, %2$.5f · possible area ±%3$.0f m</string>
+    <string name="walk_target_location">Strongest-signal point: %1$.5f, %2$.5f</string>
     <string name="walk_target_no_location">No GPS-tagged samples yet</string>
+    <string name="walk_signal_none">— dBm</string>
+    <string name="walk_trend_closer">▲ closer (+%1$d dB)</string>
+    <string name="walk_trend_farther">▼ farther (%1$d dB)</string>
+    <string name="walk_trend_steady">• steady</string>
     <string name="walk_target_list_ap">%1$s · %2$d dBm · ch %3$d</string>
     <string name="walk_target_list_client">Client %1$s · %2$d dBm</string>
     <string name="walk_session_item">%1$s · %2$d APs · %3$d clients</string>
