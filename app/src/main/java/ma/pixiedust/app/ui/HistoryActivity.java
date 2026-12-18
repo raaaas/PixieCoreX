@@ -85,6 +85,13 @@ public class HistoryActivity extends AppCompatActivity {
         b.tabHandshake.setOnClickListener(v -> selectTab(false));
         b.tabPixie.setOnClickListener(v -> selectTab(true));
         render();
+        if (getIntent() != null && getIntent().getBooleanExtra("auto_import", false)) {
+            b.getRoot().post(() -> {
+                if (!importing && pickImport != null) {
+                    pickImport.launch(new String[]{"*/*"});
+                }
+            });
+        }
     }
 
     @Override

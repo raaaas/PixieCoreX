@@ -59,6 +59,11 @@ public class ToolsActivity extends AppCompatActivity {
                 startActivity(new Intent(this, WalkActivity.class)));
         b.rowNetworkMap.setOnClickListener(v ->
                 startActivity(new Intent(this, NetworkMapActivity.class)));
+        b.rowImport.setOnClickListener(v -> {
+            Intent intent = new Intent(this, HistoryActivity.class);
+            intent.putExtra("auto_import", true);
+            startActivity(intent);
+        });
         b.rowGithub.setOnClickListener(v -> openProject());
 
         b.versionText.setText(getString(R.string.tools_version, versionName()));

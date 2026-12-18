@@ -682,6 +682,8 @@
     <string name="tools_no_browser">No browser to open that link</string>
     <string name="tools_walk_title">Walk mode &amp; signal map</string>
     <string name="tools_walk_sub">Fast GPS scan to locate APs and clients</string>
+    <string name="tools_import_title">Import wifit3 captures</string>
+    <string name="tools_import_sub">.txt, .hc22000, .pcap, .zip → History</string>
     <string name="tools_network_map_title">Network map</string>
     <string name="tools_network_map_sub">Select an AP and discover connected devices</string>
 

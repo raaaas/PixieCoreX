@@ -4,6 +4,8 @@ import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -11,7 +13,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -427,17 +432,15 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
                 marker.radiusM = 0f;
                 marker.radiusColor = marker.color;
                 markers.add(marker);
-            }
-            Collections.sort(markers, (a, b) -> Boolean.compare(a.selected, b.selected));
-            b.map.setPath(session.path);
-            b.map.setMarkers(markers);
-            if (selected != null) {
-                for (WalkData.Sample sample : selected.samples) {
+                for (WalkData.Sample sample : track.samples) {
                     if (LocationMath.finite(sample.lat, sample.lon)) {
                         heat.add(new OsmMapView.HeatSample(sample.lat, sample.lon, sample.rssi));
                     }
                 }
             }
+            Collections.sort(markers, (a, b) -> Boolean.compare(a.selected, b.selected));
+            b.map.setPath(session.path);
+            b.map.setMarkers(markers);
             b.map.setHeatSamples(heat);
             renderTarget(selected, selected == null
                     ? null : LocationMath.estimate(selected.samples));
@@ -447,6 +450,7 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
             b.map.setHeatSamples(null);
             renderTarget(null, null);
         }
+        renderLiveMeters(session);
         b.map.setUserLocation(repo.gpsLatitude(), repo.gpsLongitude(),
                 repo.gpsAccuracy(), repo.hasGpsFix());
         renderSignalMeter(selected);
@@ -535,6 +539,98 @@ public class WalkActivity extends AppCompatActivity implements Repo.Listener {
             }
         }
         return best;
+    }
+
+    private void renderLiveMeters(WalkData.Session session) {
+        b.liveMeters.removeAllViews();
+        if (session == null || session.tracks.isEmpty()) {
+            return;
+        }
+        List<WalkData.Track> tracks = new ArrayList<>();
+        for (WalkData.Track track : session.tracks) {
+            if (!track.samples.isEmpty()) {
+                tracks.add(track);
+            }
+        }
+        Collections.sort(tracks, (a, b) -> {
+            boolean aAp = a.isAp();
+            boolean bAp = b.isAp();
+            if (aAp != bAp) {
+                return aAp ? -1 : 1;
+            }
+            int ar = a.samples.get(a.samples.size() - 1).rssi;
+            int br = b.samples.get(b.samples.size() - 1).rssi;
+            return Integer.compare(br, ar);
+        });
+        float density = getResources().getDisplayMetrics().density;
+        for (WalkData.Track track : tracks) {
+            int size = track.samples.size();
+            int current = track.samples.get(size - 1).rssi;
+            int previous = size > 1 ? track.samples.get(size - 2).rssi : current;
+            int delta = current - previous;
+            boolean isSelected = track.key().equalsIgnoreCase(selectedKey);
+            LinearLayout chip = new LinearLayout(this);
+            chip.setOrientation(LinearLayout.VERTICAL);
+            chip.setGravity(Gravity.CENTER_HORIZONTAL);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = (int) (8 * density);
+            chip.setLayoutParams(lp);
+            chip.setPadding((int) (11 * density), (int) (6 * density),
+                    (int) (11 * density), (int) (6 * density));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(14 * density);
+            bg.setColor(isSelected ? getColor(R.color.indigo_soft) : getColor(R.color.surface));
+            bg.setStroke((int) (1 * density),
+                    isSelected ? getColor(R.color.indigo) : getColor(R.color.line));
+            chip.setBackground(bg);
+            chip.setClickable(true);
+            chip.setOnClickListener(v -> {
+                selectedKey = track.key();
+                render();
+            });
+
+            TextView title = new TextView(this);
+            String label;
+            if (track.isAp()) {
+                label = track.name == null || track.name.trim().isEmpty()
+                        ? "(hidden)" : track.name;
+            } else {
+                label = track.id == null ? "client"
+                        : (track.id.length() > 11 ? "C " + track.id.substring(track.id.length() - 11)
+                        : "C " + track.id);
+            }
+            if (label.length() > 15) {
+                label = label.substring(0, 14) + "\u2026";
+            }
+            title.setText(label);
+            title.setTextSize(10.5f);
+            title.setTextColor(getColor(R.color.ink_soft));
+            title.setMaxLines(1);
+            title.setTypeface(null, isSelected ? Typeface.BOLD : Typeface.NORMAL);
+            chip.addView(title);
+
+            TextView value = new TextView(this);
+            String arrow;
+            int trendColor;
+            if (delta >= 2) {
+                arrow = " \u25b2";
+                trendColor = getColor(R.color.green);
+            } else if (delta <= -2) {
+                arrow = " \u25bc";
+                trendColor = getColor(R.color.red);
+            } else {
+                arrow = "";
+                trendColor = getColor(R.color.ink);
+            }
+            value.setText(current + " dBm" + arrow);
+            value.setTextSize(12.5f);
+            value.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            value.setTextColor(trendColor);
+            chip.addView(value);
+            b.liveMeters.addView(chip);
+        }
     }
 
     private void renderSignalMeter(WalkData.Track track) {

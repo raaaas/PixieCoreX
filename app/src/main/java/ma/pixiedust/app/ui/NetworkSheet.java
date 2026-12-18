@@ -74,21 +74,21 @@ public final class NetworkSheet {
                 b.savedPsk.setOnClickListener(v ->
                         Ui.copy(activity, saved.psk, R.string.history_copied));
             }
-            b.cardSheetAttack.setVisibility(View.GONE);
         } else {
             b.cardSheetSaved.setVisibility(View.GONE);
-            boolean attackable = ap.canAttack();
-            b.cardSheetAttack.setEnabled(attackable);
-            b.cardSheetAttack.setAlpha(attackable ? 1f : 0.45f);
-            b.cardSheetAttack.setOnClickListener(v -> {
-                if (!attackable) {
-                    Ui.toast(activity, R.string.details_blocked_no_wps);
-                    return;
-                }
-                dialog.dismiss();
-                confirmAttack(activity, ap);
-            });
         }
+        boolean attackable = ap.canAttack();
+        b.cardSheetAttack.setVisibility(View.VISIBLE);
+        b.cardSheetAttack.setEnabled(attackable);
+        b.cardSheetAttack.setAlpha(attackable ? 1f : 0.45f);
+        b.cardSheetAttack.setOnClickListener(v -> {
+            if (!attackable) {
+                Ui.toast(activity, R.string.details_blocked_no_wps);
+                return;
+            }
+            dialog.dismiss();
+            confirmAttack(activity, ap);
+        });
 
         boolean pmkidable = ap.canPmkid();
         b.cardSheetPmkid.setEnabled(pmkidable);
