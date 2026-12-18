@@ -59,6 +59,7 @@ public class NetworkMapActivity extends AppCompatActivity implements Repo.Listen
     private boolean suppressWatcher;
     private boolean autoMonitorStarted;
     private boolean autoSelectFirstDevice;
+    private boolean autoScanRequested;
 
     private final ActivityResultLauncher<String[]> permissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
@@ -99,6 +100,8 @@ public class NetworkMapActivity extends AppCompatActivity implements Repo.Listen
         if (initial != null) {
             selectedAp = initial;
         }
+        autoScanRequested = getIntent() != null
+                && getIntent().getBooleanExtra("auto_scan", false);
 
         b.btnBack.setOnClickListener(v -> finish());
         b.apCard.setOnClickListener(v -> showPicker());
@@ -144,6 +147,18 @@ public class NetworkMapActivity extends AppCompatActivity implements Repo.Listen
             loadPasswordFromHistory();
         }
         render();
+        if (autoScanRequested && selectedAp != null && !scanningLan) {
+            autoScanRequested = false;
+            boolean open = isOpen(selectedAp);
+            String password = b.passwordInput.getText().toString().trim();
+            if (open || !password.isEmpty()) {
+                if (!hasWifiPermission()) {
+                    requestWifiPermission();
+                } else {
+                    beginActiveScan();
+                }
+            }
+        }
     }
 
     @Override

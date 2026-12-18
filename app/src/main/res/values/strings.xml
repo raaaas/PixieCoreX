@@ -422,6 +422,9 @@
     <string name="sheet_saved_title">Recovered password</string>
     <string name="sheet_saved_imported">Recovered · Imported from wifit3</string>
     <string name="sheet_saved_sub">Tap a value to copy it.</string>
+    <string name="sheet_lan_scan">LAN scan</string>
+    <string name="sheet_lan_scan_sub">Show devices connected to this Wi-Fi</string>
+    <string name="sheet_lan_scan_locked">Recover or import the password first</string>
     <string name="sheet_capture">Capture WPA handshake</string>
     <string name="sheet_capture_sub">Wait for a client to authenticate.</string>
     <string name="sheet_attack">PixieDust attack</string>

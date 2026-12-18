@@ -23,6 +23,12 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Cache debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: pixie-debug-keystore-v1
+
       - name: Build debug APK
         run: |
           chmod +x gradlew

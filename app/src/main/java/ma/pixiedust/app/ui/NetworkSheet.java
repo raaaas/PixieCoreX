@@ -102,6 +102,29 @@ public final class NetworkSheet {
             PmkidActivity.start(activity, ap);
         });
 
+        String enc = ap.encryption == null ? "" : ap.encryption.trim().toUpperCase(java.util.Locale.US);
+        boolean openNetwork = enc.isEmpty() || enc.equals("OPEN") || enc.equals("NONE");
+        String knownPassword = saved != null && saved.psk != null ? saved.psk.trim() : "";
+        if (knownPassword.isEmpty()) {
+            knownPassword = PixieApp.from(activity).repo().history()
+                    .knownPassword(ap.bssid).trim();
+        }
+        boolean lanScanEnabled = openNetwork || !knownPassword.isEmpty();
+        b.cardSheetLan.setEnabled(lanScanEnabled);
+        b.cardSheetLan.setAlpha(lanScanEnabled ? 1f : 0.45f);
+        b.lanScanSub.setText(lanScanEnabled
+                ? R.string.sheet_lan_scan_sub : R.string.sheet_lan_scan_locked);
+        b.cardSheetLan.setOnClickListener(v -> {
+            if (!lanScanEnabled) {
+                return;
+            }
+            dialog.dismiss();
+            Intent intent = new Intent(activity, NetworkMapActivity.class);
+            Ui.putAp(intent, ap);
+            intent.putExtra("auto_scan", true);
+            activity.startActivity(intent);
+        });
+
         boolean channelOk = ap.channel >= 1 && ap.channel <= 14;
         wireOption(b.cardAuditPbc, channelOk && ap.wps && !ap.isHidden(),
                 () -> openAudit(activity, dialog, ap, "pbc"));
