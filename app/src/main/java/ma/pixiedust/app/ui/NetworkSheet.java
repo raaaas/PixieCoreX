@@ -10,6 +10,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import ma.pixiedust.app.PixieApp;
 import ma.pixiedust.app.R;
 import ma.pixiedust.app.core.Data;
+import ma.pixiedust.app.core.HistoryStore;
 import ma.pixiedust.app.core.Prefs;
 import ma.pixiedust.app.databinding.SheetNetworkBinding;
 
@@ -53,17 +54,41 @@ public final class NetworkSheet {
             HandshakeActivity.start(activity, ap);
         });
 
-        boolean attackable = ap.canAttack();
-        b.cardSheetAttack.setEnabled(attackable);
-        b.cardSheetAttack.setAlpha(attackable ? 1f : 0.45f);
-        b.cardSheetAttack.setOnClickListener(v -> {
-            if (!attackable) {
-                Ui.toast(activity, R.string.details_blocked_no_wps);
-                return;
+        HistoryStore.Entry saved = PixieApp.from(activity).repo().history()
+                .knownCredential(ap.bssid);
+        if (saved != null) {
+            boolean hasPin = saved.pin != null && !saved.pin.trim().isEmpty();
+            boolean hasPsk = saved.psk != null && !saved.psk.trim().isEmpty();
+            b.cardSheetSaved.setVisibility(View.VISIBLE);
+            b.savedTitle.setText(saved.isImported()
+                    ? R.string.sheet_saved_imported : R.string.sheet_saved_title);
+            b.savedPin.setVisibility(hasPin ? View.VISIBLE : View.GONE);
+            if (hasPin) {
+                b.savedPin.setText(activity.getString(R.string.history_pin, saved.pin));
+                b.savedPin.setOnClickListener(v ->
+                        Ui.copy(activity, saved.pin, R.string.history_copied));
             }
-            dialog.dismiss();
-            confirmAttack(activity, ap);
-        });
+            b.savedPsk.setVisibility(hasPsk ? View.VISIBLE : View.GONE);
+            if (hasPsk) {
+                b.savedPsk.setText(activity.getString(R.string.history_psk, saved.psk));
+                b.savedPsk.setOnClickListener(v ->
+                        Ui.copy(activity, saved.psk, R.string.history_copied));
+            }
+            b.cardSheetAttack.setVisibility(View.GONE);
+        } else {
+            b.cardSheetSaved.setVisibility(View.GONE);
+            boolean attackable = ap.canAttack();
+            b.cardSheetAttack.setEnabled(attackable);
+            b.cardSheetAttack.setAlpha(attackable ? 1f : 0.45f);
+            b.cardSheetAttack.setOnClickListener(v -> {
+                if (!attackable) {
+                    Ui.toast(activity, R.string.details_blocked_no_wps);
+                    return;
+                }
+                dialog.dismiss();
+                confirmAttack(activity, ap);
+            });
+        }
 
         boolean pmkidable = ap.canPmkid();
         b.cardSheetPmkid.setEnabled(pmkidable);

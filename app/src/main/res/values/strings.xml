@@ -419,6 +419,9 @@
     <string name="hs_log_3">3/5 · Send bounded deauth to the clients seen here, to force a re-handshake.</string>
     <string name="hs_log_4">4/5 · Pull EAPOL M1–M4 out of the captured frames.</string>
     <string name="hs_log_5">5/5 · Write the pcap into the chosen handshake folder.</string>
+    <string name="sheet_saved_title">Recovered password</string>
+    <string name="sheet_saved_imported">Recovered · Imported from wifit3</string>
+    <string name="sheet_saved_sub">Tap a value to copy it.</string>
     <string name="sheet_capture">Capture WPA handshake</string>
     <string name="sheet_capture_sub">Wait for a client to authenticate.</string>
     <string name="sheet_attack">PixieDust attack</string>

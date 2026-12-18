@@ -131,6 +131,31 @@ public final class HistoryStore {
         write(entries);
     }
 
+    /** Newest recovered/imported credential for this BSSID, preferring one with a PSK. */
+    public synchronized Entry knownCredential(String bssid) {
+        if (bssid == null || bssid.trim().isEmpty()) {
+            return null;
+        }
+        Entry pinOnly = null;
+        for (Entry e : all()) {
+            if (e.isHandshake() || !bssid.equalsIgnoreCase(e.bssid)) {
+                continue;
+            }
+            boolean hasPsk = e.psk != null && !e.psk.trim().isEmpty();
+            boolean hasPin = e.pin != null && !e.pin.trim().isEmpty();
+            if (!hasPsk && !hasPin) {
+                continue;
+            }
+            if (hasPsk) {
+                return e;
+            }
+            if (pinOnly == null) {
+                pinOnly = e;
+            }
+        }
+        return pinOnly;
+    }
+
     /** Newest recovered/imported password for this BSSID, or "" when none is known. */
     public synchronized String knownPassword(String bssid) {
         if (bssid == null || bssid.trim().isEmpty()) {

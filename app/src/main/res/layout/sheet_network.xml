@@ -115,6 +115,64 @@
             android:textColor="@color/ink_soft" />
     </LinearLayout>
 
+    <!-- Saved recovered/imported credentials -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardSheetSaved"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        app:cardBackgroundColor="@color/green_soft"
+        app:cardCornerRadius="26dp"
+        app:cardElevation="0dp"
+        app:contentPadding="16dp"
+        app:strokeColor="@color/green"
+        app:strokeWidth="1dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/savedTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/sheet_saved_title"
+                android:textAppearance="@style/TextAppearance.PixieDust.Title"
+                android:textColor="@color/green" />
+
+            <TextView
+                android:id="@+id/savedPin"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:fontFamily="monospace"
+                android:textAppearance="@style/TextAppearance.PixieDust.Mono"
+                android:textColor="@color/ink"
+                android:textIsSelectable="true"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/savedPsk"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="monospace"
+                android:textAppearance="@style/TextAppearance.PixieDust.Mono"
+                android:textColor="@color/ink"
+                android:textIsSelectable="true"
+                android:visibility="gone" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/sheet_saved_sub"
+                android:textAppearance="@style/TextAppearance.PixieDust.Caption" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
     <!-- Operations: one vertical stack (capture, attack, PMKID) -->
     <LinearLayout
         android:layout_width="match_parent"
