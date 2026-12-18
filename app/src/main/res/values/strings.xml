@@ -599,7 +599,7 @@
     <!-- ================= Tools ================= -->
     <string name="tools_section">Tools</string>
     <string name="tools_title">Tools</string>
-    <string name="tools_sub">Offline tools and preferences</string>
+    <string name="tools_sub">Tools and preferences</string>
     <string name="tools_cracker_title">WPA Cracker via wordlist</string>
     <string name="tools_cracker_sub">.hc22000 + wordlist, CPU only</string>
     <string name="tools_settings_title">Settings</string>
@@ -608,7 +608,7 @@
     <string name="tools_github_sub">Source code, releases, issues</string>
     <string name="tools_speed_title">Test crack</string>
     <string name="tools_speed_sub">Measure guesses per second</string>
-    <string name="tools_note">These tools work without the USB adapter.</string>
+    <string name="tools_note">Walk mode uses the USB adapter and GPS. The other tools work without the adapter.</string>
     <string name="tools_convert_title">Capture converter</string>
     <string name="tools_convert_sub">pcap / pcapng / cap to .hc22000</string>
     <string name="tools_hash_title">Hash manager</string>
@@ -666,6 +666,51 @@
     <string name="cd_tools">Tools</string>
     <string name="cd_menu">Menu</string>
     <string name="tools_no_browser">No browser to open that link</string>
+    <string name="tools_walk_title">Walk mode &amp; signal map</string>
+    <string name="tools_walk_sub">Fast GPS scan to locate APs and clients</string>
+
+    <!-- ================= Walk mode / signal map ================= -->
+    <string name="walk_title">Walk mode</string>
+    <string name="walk_subtitle">Fast GPS scan · AP &amp; client signal map</string>
+    <string name="walk_start">Start walk</string>
+    <string name="walk_stop">Stop walk</string>
+    <string name="walk_sessions">Sessions</string>
+    <string name="walk_export">Export</string>
+    <string name="walk_targets">Targets</string>
+    <string name="walk_center_map">Center map</string>
+    <string name="walk_gps_waiting">Waiting for GPS fix…</string>
+    <string name="walk_gps_ready">GPS ready · ±%1$.0f m</string>
+    <string name="walk_gps_accuracy_unknown">GPS ready</string>
+    <string name="walk_status_idle">Tap Start walk and move slowly around the area.</string>
+    <string name="walk_status_loaded">Viewing a saved walk.</string>
+    <string name="walk_status_stopped">Walk saved on this device.</string>
+    <string name="walk_status_finished">Walk finished.</string>
+    <string name="walk_status_error">%1$s</string>
+    <string name="walk_stats">%1$d passes · %2$d APs · %3$d clients · %4$d samples · %5$s</string>
+    <string name="walk_stats_short">No samples yet</string>
+    <string name="walk_target_none_title">No target yet</string>
+    <string name="walk_target_none_body">Network and client estimates appear here after the first GPS-tagged pass.</string>
+    <string name="walk_target_ap_meta">%1$s · ch %2$d · best %3$d dBm · %4$d samples</string>
+    <string name="walk_target_client_title">Client %1$s</string>
+    <string name="walk_target_client_meta">%1$s · best %2$d dBm · %3$d samples</string>
+    <string name="walk_target_client_unknown_ap">AP unknown</string>
+    <string name="walk_target_location">≈ %1$.5f, %2$.5f · possible area ±%3$.0f m</string>
+    <string name="walk_target_no_location">No GPS-tagged samples yet</string>
+    <string name="walk_target_list_ap">%1$s · %2$d dBm · ch %3$d</string>
+    <string name="walk_target_list_client">Client %1$s · %2$d dBm</string>
+    <string name="walk_session_item">%1$s · %2$d APs · %3$d clients</string>
+    <string name="walk_sessions_title">Saved walks</string>
+    <string name="walk_sessions_empty">No saved walk yet.</string>
+    <string name="walk_sessions_busy">Stop the walk before opening saved sessions.</string>
+    <string name="walk_exporting">Exporting…</string>
+    <string name="walk_export_done">Saved to %1$s</string>
+    <string name="walk_export_failed">Could not export this walk.</string>
+    <string name="walk_export_empty">Nothing to export yet.</string>
+    <string name="walk_busy">Another scan or operation is running.</string>
+    <string name="walk_permission_needed">Precise location permission is required for walk mode.</string>
+    <string name="walk_location_off_title">Location is off</string>
+    <string name="walk_location_off_body">Turn on GPS/location to tag signal readings with your position.</string>
+    <string name="walk_location_settings">Open settings</string>
 
     <!-- ================= Wi-Fi audit (WPS lab + posture) ================= -->
     <string name="audit_title">Wi-Fi audit</string>

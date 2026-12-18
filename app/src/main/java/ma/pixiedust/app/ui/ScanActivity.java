@@ -73,6 +73,7 @@ public class ScanActivity extends AppCompatActivity implements Repo.Listener {
         b.btnDrivers.setOnClickListener(v -> startActivity(new Intent(this, DriversActivity.class)));
         b.btnHistory.setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
         b.btnTools.setOnClickListener(v -> startActivity(new Intent(this, ToolsActivity.class)));
+        b.btnWalk.setOnClickListener(v -> startActivity(new Intent(this, WalkActivity.class)));
         b.btnSupport.setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW,
@@ -181,7 +182,8 @@ public class ScanActivity extends AppCompatActivity implements Repo.Listener {
 
     /** Opens the adapter without asking for permission, only when one is already granted. */
     private void autoScanIfReady() {
-        if (repo.scanning || repo.attacking || repo.capturing || !repo.accessPoints.isEmpty()) {
+        if (repo.scanning || repo.attacking || repo.capturing || repo.walking
+                || !repo.accessPoints.isEmpty()) {
             return;
         }
         UsbDevice device = usb.findAttached();
@@ -228,7 +230,8 @@ public class ScanActivity extends AppCompatActivity implements Repo.Listener {
 
     /** A scan the user asked for: the fresh list replays the entrance animation. */
     private void scanNow() {
-        if (repo.scanning || repo.attacking || repo.capturing || repo.harvestingPmkid) {
+        if (repo.scanning || repo.attacking || repo.capturing || repo.harvestingPmkid
+                || repo.walking) {
             return;
         }
         adapter.animateNextSubmit();
@@ -267,7 +270,8 @@ public class ScanActivity extends AppCompatActivity implements Repo.Listener {
         b.emptyBody.setText(R.string.scan_empty_body);
 
         b.progress.setVisibility(repo.scanning ? View.VISIBLE : View.GONE);
-        b.btnScan.setEnabled(!repo.scanning && !repo.attacking && !repo.capturing);
+        b.btnScan.setEnabled(!repo.scanning && !repo.attacking && !repo.capturing
+                && !repo.walking);
         b.btnScan.setText(repo.scanning ? R.string.scan_btn_scanning : R.string.scan_btn_scan);
 
         PixieError error = repo.error;

@@ -74,6 +74,16 @@
             android:src="@drawable/ic_telegram" />
 
         <ImageButton
+            android:id="@+id/btnWalk"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/walk_title"
+            android:padding="11dp"
+            android:src="@drawable/ic_map"
+            app:tint="@color/ink" />
+
+        <ImageButton
             android:id="@+id/btnHistory"
             android:layout_width="46dp"
             android:layout_height="46dp"

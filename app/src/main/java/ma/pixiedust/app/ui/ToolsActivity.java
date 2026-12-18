@@ -55,6 +55,8 @@ public class ToolsActivity extends AppCompatActivity {
         b.rowSettings.setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
         b.rowRogue.setOnClickListener(v -> showRogueCheck());
+        b.rowWalk.setOnClickListener(v ->
+                startActivity(new Intent(this, WalkActivity.class)));
         b.rowGithub.setOnClickListener(v -> openProject());
 
         b.versionText.setText(getString(R.string.tools_version, versionName()));

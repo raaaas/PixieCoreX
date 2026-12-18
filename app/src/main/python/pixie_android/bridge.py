@@ -340,7 +340,8 @@ def close() -> Dict[str, Any]:
 
 
 def scan(timeout: float = 25.0, include_all: bool = True,
-         on_log: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
+         on_log: Optional[Callable[[str], None]] = None,
+         dwell_s: Optional[float] = None) -> Dict[str, Any]:
     """Scans passively for Wi-Fi access points and returns APs plus RX diagnostics.
 
     ``on_log`` also receives ``[CLIENTS] {...}`` snapshots every ~0.5 s so the
@@ -355,6 +356,7 @@ def scan(timeout: float = 25.0, include_all: bool = True,
                 "detail": "Adapter session not open",
                 "diagnostic": "session_not_open",
                 "aps": [],
+                "clients": [],
                 "rx_frames": 0,
                 "rx_bursts": 0,
                 "beacon_count": 0,
@@ -367,13 +369,17 @@ def scan(timeout: float = 25.0, include_all: bool = True,
         ui = _BridgeUI(callback=on_log)
         try:
             # Give coroutine timeout generous slack above passive scan window for USB tunes.
-            coro_timeout = max(10.0, float(timeout) + 15.0)
+            if dwell_s is None:
+                coro_timeout = max(10.0, float(timeout) + 15.0)
+            else:
+                coro_timeout = max(15.0, float(timeout) + 25.0)
             aps = _safe_run(
                 _active_session.scan(
                     timeout=timeout,
                     ui=ui,
                     include_all=include_all,
                     cancel_event=_SCAN_CANCEL_EVENT,
+                    dwell_s=dwell_s,
                 ),
                 timeout=coro_timeout,
             )
@@ -405,6 +411,19 @@ def scan(timeout: float = 25.0, include_all: bool = True,
                     "pmf_required": bool(getattr(ap, "pmf_required", False)),
                     "pbc_active": bool(getattr(ap, "pbc_active", False)),
                 })
+            result_clients = []
+            for row in stats.get("client_rows", []) or []:
+                try:
+                    result_clients.append({
+                        "mac": (row.get("mac") or "").lower(),
+                        "bssid": (row.get("bssid") or "").upper(),
+                        "ssid": row.get("ssid") or "",
+                        "rssi": int(row.get("rssi", -100)),
+                        "channel": int(row.get("channel", 0) or 0),
+                        "age": float(row.get("age", 0.0) or 0.0),
+                    })
+                except Exception:
+                    continue
 
             if result_aps:
                 diagnostic = "ok"
@@ -439,6 +458,7 @@ def scan(timeout: float = 25.0, include_all: bool = True,
             return {
                 "ok": True,
                 "aps": result_aps,
+                "clients": result_clients,
                 "rx_frames": rx_frames,
                 "rx_bursts": rx_bursts,
                 "beacon_count": beacon_count,
@@ -456,6 +476,7 @@ def scan(timeout: float = 25.0, include_all: bool = True,
             return {
                 "ok": False,
                 "aps": [],
+                "clients": [],
                 "rx_frames": 0,
                 "rx_bursts": 0,
                 "beacon_count": 0,

@@ -112,6 +112,7 @@ public final class Data {
 
     public static final class ScanOutcome {
         public List<AccessPoint> aps = new ArrayList<>();
+        public List<Client> clients = new ArrayList<>();
         public int rxFrames;
         public int rxBursts;
         public int beaconCount;
@@ -125,6 +126,9 @@ public final class Data {
     /** One client station seen in monitor RX (airodump-ng style). */
     public static final class Client {
         public String mac = "";
+        public String bssid = "";
+        public String ssid = "";
+        public int channel;
         public int rssi = -100;
         /** Seconds since the last frame from this MAC. */
         public float ageS;

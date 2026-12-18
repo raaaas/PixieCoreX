@@ -127,7 +127,16 @@ public final class Bridge {
     // --------------------------------------------------------------------- scan
 
     public ScanOutcome scan(float timeoutSeconds, boolean includeAll, LogSink sink) {
-        PyObject res = module().callAttr("scan", timeoutSeconds, includeAll, callback(sink));
+        return parseScan(module().callAttr("scan", timeoutSeconds, includeAll, callback(sink)));
+    }
+
+    public ScanOutcome scanFast(float timeoutSeconds, boolean includeAll, float dwellSeconds,
+                                LogSink sink) {
+        return parseScan(module().callAttr(
+                "scan", timeoutSeconds, includeAll, callback(sink), dwellSeconds));
+    }
+
+    private ScanOutcome parseScan(PyObject res) {
         if (!bool(res.callAttr("get", "ok"))) {
             String err = str(res.callAttr("get", "error"));
             String detail = orEmpty(str(res.callAttr("get", "detail")));
@@ -177,6 +186,21 @@ public final class Bridge {
                 point.pmfRequired = bool(ap.callAttr("get", "pmf_required"));
                 point.pbcActive = bool(ap.callAttr("get", "pbc_active"));
                 out.aps.add(point);
+            }
+        }
+        PyObject clients = res.callAttr("get", "clients");
+        if (clients != null && !isNone(clients)) {
+            for (PyObject row : clients.asList()) {
+                Data.Client client = new Data.Client();
+                client.mac = orEmpty(str(row.callAttr("get", "mac")));
+                client.bssid = orEmpty(str(row.callAttr("get", "bssid")));
+                client.ssid = orEmpty(str(row.callAttr("get", "ssid")));
+                client.rssi = intOr(row.callAttr("get", "rssi"), -100);
+                client.channel = intOr(row.callAttr("get", "channel"), 0);
+                client.ageS = floatOr(row.callAttr("get", "age"), 0f);
+                if (!client.mac.isEmpty()) {
+                    out.clients.add(client);
+                }
             }
         }
         return out;

@@ -277,13 +277,14 @@ class Session:
     # -- scan -------------------------------------------------------------
 
     async def scan(self, timeout: float = SCAN_SECONDS, ui=None,
-                   include_all: bool = False, cancel_event=None) -> list:
+                   include_all: bool = False, cancel_event=None,
+                   dwell_s: float | None = None) -> list:
         """Hop channels and collect beacons/probe responses.
 
         With ``include_all`` every access point is returned (``ap.wps`` says
         whether WPS is advertised); otherwise only WPS ones are kept.
         """
-        from wifit3.dot11.packet import BeaconPacket
+        from wifit3.dot11.packet import BeaconPacket, is_group_mac
         try:
             from wifit3.wlan.channels import scan_hop_order
         except Exception:
@@ -291,6 +292,7 @@ class Session:
 
         found: dict = {}
         clients: dict = {}
+        all_clients: dict = {}
         stats = {
             "raw_packets": 0,
             "beacon_count": 0,
@@ -300,6 +302,7 @@ class Session:
             "elapsed_s": 0.0,
             "unique_aps": 0,
             "clients_seen": 0,
+            "client_rows": [],
             "cancelled": False,
         }
 
@@ -334,17 +337,49 @@ class Session:
                     return
                 # Monitor RX sees every management/data frame on the channel: a
                 # unicast client MAC is direct evidence that the station is
-                # associated with that BSSID. Keep its latest signal too.
+                # associated with that BSSID (or probing for a network). Keep
+                # its latest signal and association for walk-mode location.
                 if getattr(pkt, "type_id", None) in (0, 2):
                     mac = getattr(pkt, "client_mac", None)
+                    if not mac:
+                        return
+                    mac = (mac or "").lower()
+                    if not mac or is_group_mac(mac):
+                        return
+                    now = time.time()
                     bssid = (getattr(pkt, "bssid", "") or "").lower()
-                    if mac and bssid:
+                    valid_bssid = bool(bssid) and not is_group_mac(bssid) and bssid != mac
+                    rssi = getattr(pkt, "rssi", None)
+                    rssi_value = int(rssi) if rssi is not None else -100
+                    if valid_bssid:
                         info = clients.setdefault(bssid, {}).setdefault(
-                            mac.lower(), {"rssi": -100, "last": time.time()})
-                        rssi = getattr(pkt, "rssi", None)
+                            mac, {"rssi": -100, "last": now})
                         if rssi is not None:
-                            info["rssi"] = int(rssi)
-                        info["last"] = time.time()
+                            info["rssi"] = rssi_value
+                        info["last"] = now
+                    # Client location only uses frames the client itself sent:
+                    # an AP->client frame carries the AP's signal, not the client's.
+                    transmitter = (getattr(pkt, "transmitter", "") or "").lower()
+                    if transmitter != mac:
+                        existing = all_clients.get(mac)
+                        if existing is not None and valid_bssid:
+                            existing["bssid"] = bssid
+                        return
+                    cinfo = all_clients.setdefault(mac, {
+                        "rssi": -100, "last": now, "bssid": "",
+                        "ssid": "", "channel": 0,
+                    })
+                    if rssi is not None:
+                        cinfo["rssi"] = rssi_value
+                    cinfo["last"] = now
+                    if valid_bssid:
+                        cinfo["bssid"] = bssid
+                    channel_now = getattr(self.iface, "current_channel", 0) or 0
+                    if channel_now:
+                        cinfo["channel"] = int(channel_now)
+                    ssid_now = getattr(pkt, "ssid", None)
+                    if ssid_now and ssid_now != "<hidden>":
+                        cinfo["ssid"] = ssid_now
             except Exception as exc:
                 stats["callback_errors"] += 1
                 if ui and stats["callback_errors"] <= 5:
@@ -363,9 +398,15 @@ class Session:
             ui.info(f"scanning {len(channels)} channel(s) ({channels[:6]}...) for {timeout:.1f}s ...")
         try:
             deadline = scan_start + max(0.1, float(timeout))
-            per_channel_dwell = min(0.35, max(0.05, float(timeout) / max(len(channels), 1) * 0.8))
+            if dwell_s is not None:
+                per_channel_dwell = min(0.5, max(0.03, float(dwell_s)))
+            else:
+                per_channel_dwell = min(0.35, max(0.05, float(timeout) / max(len(channels), 1) * 0.8))
             next_snapshot = scan_start + 0.5
-            while time.monotonic() < deadline:
+            # A fast walk pass must still cover every supported channel once,
+            # even when the adapter has 5 GHz channels and the window is short.
+            first_sweep = dwell_s is not None
+            while first_sweep or time.monotonic() < deadline:
                 if cancel_event is not None and cancel_event.is_set():
                     stats["cancelled"] = True
                     break
@@ -373,7 +414,7 @@ class Session:
                     raise util.PixieError("USB adapter disconnected during scan (detached)")
                 for channel in channels:
                     remaining = deadline - time.monotonic()
-                    if remaining <= 0:
+                    if not first_sweep and remaining <= 0:
                         break
                     if cancel_event is not None and cancel_event.is_set():
                         stats["cancelled"] = True
@@ -381,10 +422,13 @@ class Session:
                     if getattr(self.iface, "_device_lost", False):
                         raise util.PixieError("USB adapter disconnected during scan (detached)")
                     await self.iface.set_channel(channel, scan=True)
-                    await asyncio.sleep(min(per_channel_dwell, max(0.02, remaining)))
+                    sleep_for = (per_channel_dwell if first_sweep
+                                 else min(per_channel_dwell, max(0.02, remaining)))
+                    await asyncio.sleep(sleep_for)
                     if time.monotonic() >= next_snapshot:
                         emit_clients()
                         next_snapshot = time.monotonic() + 0.5
+                first_sweep = False
         finally:
             self.iface.unregister_rx_callback(on_packet)
             emit_clients()
@@ -403,9 +447,29 @@ class Session:
 
         # Attach the per-BSSID client tally after the RX callback is gone, so the
         # count is stable and no caller observes a half-filled set.
+        found_bssids = set(found.keys())
         for bssid, ap in found.items():
             ap.clients = len(clients.get(bssid, ()))
         stats["clients_seen"] = sum(len(macs) for macs in clients.values())
+        now = time.time()
+        client_rows = []
+        for mac, info in sorted(all_clients.items(), key=lambda kv: -kv[1]["rssi"]):
+            if mac in found_bssids:
+                continue
+            bssid = info.get("bssid", "")
+            if bssid in found_bssids:
+                ssid = found[bssid].ssid or info.get("ssid", "")
+            else:
+                ssid = info.get("ssid", "")
+            client_rows.append({
+                "mac": mac,
+                "bssid": bssid,
+                "ssid": ssid,
+                "rssi": int(info.get("rssi", -100)),
+                "channel": int(info.get("channel", 0) or 0),
+                "age": round(max(0.0, now - info.get("last", now)), 1),
+            })
+        stats["client_rows"] = client_rows
         if ui:
             busy = sum(1 for ap in found.values() if ap.clients > 0)
             ui.info(f"monitor RX: {stats['clients_seen']} client(s) across {busy} network(s)")

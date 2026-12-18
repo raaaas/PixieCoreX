@@ -18,8 +18,10 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -76,6 +78,8 @@ public final class Repo {
     private final UsbOtg usb;
     private final Bridge bridge = new Bridge();
     private final HistoryStore history;
+    private final WalkStore walkStore;
+    private final Object walkLock = new Object();
 
     private final ExecutorService engine = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "pixie-engine");
@@ -111,6 +115,15 @@ public final class Repo {
     public volatile boolean pmkidAnnounced;
     /** One WPS/audit action at a time: it owns the radio like a capture does. */
     public volatile boolean auditing;
+    /** Continuous fast GPS-tagged scan from the walk screen. */
+    public volatile boolean walking;
+    public volatile String walkSavedPath = "";
+    private volatile WalkData.Session walkSession;
+    private volatile boolean gpsFixValid;
+    private volatile double gpsLat;
+    private volatile double gpsLon;
+    private volatile float gpsAccuracyM;
+    private volatile long gpsTimeMs;
     /** Which audit action is running / produced the stored result. */
     public volatile String auditTool = "";
     public volatile String auditBssid = "";
@@ -142,7 +155,7 @@ public final class Repo {
         public void run() {
             try {
                 if (foreground && !scanning && !attacking && !capturing && !harvestingPmkid
-                        && !auditing) {
+                        && !auditing && !walking) {
                     if (countdown > 0) {
                         countdown--;
                     } else {
@@ -167,6 +180,7 @@ public final class Repo {
         this.usb = usb;
         this.prefs = prefs;
         this.history = new HistoryStore(this.context);
+        this.walkStore = new WalkStore(this.context);
         usb.setDetachListener(this::handleUsbDetached);
     }
 
@@ -229,7 +243,7 @@ public final class Repo {
     // ------------------------------------------------------------------- scans
 
     public void triggerScan(boolean awaitPermission) {
-        if (scanning || attacking || capturing || harvestingPmkid || auditing) {
+        if (scanning || attacking || capturing || harvestingPmkid || auditing || walking) {
             return;
         }
         scanning = true;
@@ -346,10 +360,292 @@ public final class Repo {
         return PixieError.of(PixieError.Kind.SCAN_EMPTY, outcome.detail);
     }
 
+    // -------------------------------------------------------------------- walk
+
+    public boolean hasGpsFix() {
+        if (!gpsFixValid || !LocationMath.finite(gpsLat, gpsLon)) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        return gpsTimeMs <= 0L || now - gpsTimeMs <= 30000L;
+    }
+
+    public double gpsLatitude() {
+        return gpsLat;
+    }
+
+    public double gpsLongitude() {
+        return gpsLon;
+    }
+
+    public float gpsAccuracy() {
+        return gpsAccuracyM;
+    }
+
+    public void updateGps(double lat, double lon, float accuracyM, long timeMs) {
+        if (!LocationMath.finite(lat, lon)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        gpsLat = lat;
+        gpsLon = lon;
+        gpsAccuracyM = accuracyM > 0f ? accuracyM : 0f;
+        gpsTimeMs = timeMs > 0L ? timeMs : now;
+        gpsFixValid = true;
+        boolean changed = false;
+        synchronized (walkLock) {
+            WalkData.Session session = walkSession;
+            if (walking && session != null) {
+                WalkData.GpsPoint last = session.path.isEmpty()
+                        ? null : session.path.get(session.path.size() - 1);
+                boolean add = last == null
+                        || LocationMath.distanceMeters(last.lat, last.lon, lat, lon) >= 0.75
+                        || gpsTimeMs - last.timeMs >= 5000L;
+                if (add && session.path.size() < 20000) {
+                    WalkData.GpsPoint point = new WalkData.GpsPoint();
+                    point.lat = lat;
+                    point.lon = lon;
+                    point.accuracyM = gpsAccuracyM;
+                    point.timeMs = gpsTimeMs;
+                    session.path.add(point);
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            fire();
+        }
+    }
+
+    public WalkData.Session walkSnapshot() {
+        synchronized (walkLock) {
+            return WalkData.copy(walkSession);
+        }
+    }
+
+    public List<WalkData.Session> savedWalkSessions() {
+        return walkStore.list();
+    }
+
+    public void startWalk() {
+        if (walking || scanning || attacking || capturing || harvestingPmkid || auditing) {
+            return;
+        }
+        error = null;
+        logs.clear();
+        walkSavedPath = "";
+        long now = System.currentTimeMillis();
+        WalkData.Session fresh = new WalkData.Session();
+        fresh.id = "walk_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date(now));
+        fresh.name = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date(now));
+        fresh.startedMs = now;
+        WalkData.GpsPoint initial = currentWalkGps();
+        if (initial != null) {
+            fresh.path.add(initial);
+        }
+        synchronized (walkLock) {
+            walkSession = fresh;
+        }
+        walking = true;
+        fire();
+
+        Future<?> task = engine.submit(() -> {
+            try {
+                if (!connectAdapter(null, true)) {
+                    walking = false;
+                    return;
+                }
+                while (walking && !Thread.currentThread().isInterrupted()) {
+                    ScanOutcome outcome = bridge.scanFast(1.5f, true, 0.08f, null);
+                    applyWalkOutcome(outcome);
+                    fire();
+                }
+            } catch (Throwable t) {
+                if (walking) {
+                    error = mapError(message(t));
+                }
+            } finally {
+                walking = false;
+                synchronized (walkLock) {
+                    if (walkSession != null) {
+                        walkSession.endedMs = System.currentTimeMillis();
+                    }
+                }
+                saveWalkSession();
+                fire();
+            }
+        });
+        running = task;
+    }
+
+    public void stopWalk() {
+        if (!walking) {
+            return;
+        }
+        walking = false;
+        bridge.cancelScan();
+        fire();
+    }
+
+    private WalkData.GpsPoint currentWalkGps() {
+        if (!hasGpsFix()) {
+            return null;
+        }
+        WalkData.GpsPoint point = new WalkData.GpsPoint();
+        point.lat = gpsLat;
+        point.lon = gpsLon;
+        point.accuracyM = gpsAccuracyM;
+        point.timeMs = gpsTimeMs > 0L ? gpsTimeMs : System.currentTimeMillis();
+        return point;
+    }
+
+    private void applyWalkOutcome(ScanOutcome outcome) {
+        if (outcome == null) {
+            return;
+        }
+        WalkData.GpsPoint fix = currentWalkGps();
+        synchronized (walkLock) {
+            WalkData.Session session = walkSession;
+            if (session == null) {
+                return;
+            }
+            session.passCount++;
+            Set<String> apBssids = new HashSet<>();
+            for (AccessPoint ap : outcome.aps) {
+                if (ap == null) {
+                    continue;
+                }
+                String bssid = ap.bssid == null ? "" : ap.bssid.trim().toUpperCase(Locale.US);
+                if (bssid.isEmpty()) {
+                    continue;
+                }
+                apBssids.add(bssid);
+                WalkData.Track track = findOrCreateTrack(session, WalkData.KIND_AP, bssid);
+                if (ap.ssid != null && !ap.ssid.trim().isEmpty()) {
+                    track.name = ap.ssid;
+                    track.ssid = ap.ssid;
+                }
+                track.bssid = bssid;
+                if (ap.vendor != null && !ap.vendor.trim().isEmpty()) {
+                    track.vendor = ap.vendor;
+                }
+                if (ap.model != null && !ap.model.trim().isEmpty()) {
+                    track.model = ap.model;
+                }
+                if (ap.encryption != null && !ap.encryption.trim().isEmpty()) {
+                    track.encryption = ap.encryption;
+                }
+                if (ap.channel > 0) {
+                    track.channel = ap.channel;
+                }
+                track.bestRssi = Math.max(track.bestRssi, ap.rssi);
+                track.passes++;
+                if (fix != null) {
+                    addWalkSample(track, fix, ap.rssi, ap.channel);
+                }
+            }
+            for (Data.Client client : outcome.clients) {
+                if (client == null) {
+                    continue;
+                }
+                String mac = client.mac == null ? "" : client.mac.trim().toLowerCase(Locale.US);
+                if (mac.isEmpty() || isGroupMac(mac)) {
+                    continue;
+                }
+                if (apBssids.contains(mac.toUpperCase(Locale.US))
+                        || findTrack(session, WalkData.KIND_AP, mac) != null) {
+                    continue;
+                }
+                WalkData.Track track = findOrCreateTrack(session, WalkData.KIND_CLIENT, mac);
+                track.name = mac;
+                if (client.bssid != null && !client.bssid.trim().isEmpty()) {
+                    track.bssid = client.bssid.trim().toUpperCase(Locale.US);
+                    WalkData.Track apTrack = findTrack(session, WalkData.KIND_AP, track.bssid);
+                    if (apTrack != null && !apTrack.name.isEmpty()) {
+                        track.ssid = apTrack.name;
+                    }
+                }
+                if (client.ssid != null && !client.ssid.trim().isEmpty()) {
+                    track.ssid = client.ssid;
+                }
+                if (client.channel > 0) {
+                    track.channel = client.channel;
+                }
+                track.bestRssi = Math.max(track.bestRssi, client.rssi);
+                track.passes++;
+                if (fix != null) {
+                    addWalkSample(track, fix, client.rssi, client.channel);
+                }
+            }
+        }
+    }
+
+    private static WalkData.Track findOrCreateTrack(WalkData.Session session, String kind, String id) {
+        WalkData.Track track = findTrack(session, kind, id);
+        if (track != null) {
+            return track;
+        }
+        track = new WalkData.Track();
+        track.kind = kind;
+        track.id = id;
+        track.name = WalkData.KIND_AP.equals(kind) ? "" : id;
+        session.tracks.add(track);
+        return track;
+    }
+
+    private static WalkData.Track findTrack(WalkData.Session session, String kind, String id) {
+        for (WalkData.Track track : session.tracks) {
+            if (track.kind.equals(kind) && track.id.equalsIgnoreCase(id)) {
+                return track;
+            }
+        }
+        return null;
+    }
+
+    private static void addWalkSample(WalkData.Track track, WalkData.GpsPoint fix,
+                                      int rssi, int channel) {
+        if (track.samples.size() >= 20000) {
+            return;
+        }
+        WalkData.Sample sample = new WalkData.Sample();
+        sample.lat = fix.lat;
+        sample.lon = fix.lon;
+        sample.accuracyM = fix.accuracyM;
+        sample.timeMs = fix.timeMs;
+        sample.rssi = rssi;
+        sample.channel = channel;
+        track.samples.add(sample);
+    }
+
+    private static boolean isGroupMac(String mac) {
+        try {
+            int first = Integer.parseInt(mac.substring(0, 2), 16);
+            return (first & 1) != 0;
+        } catch (Exception ignored) {
+            return true;
+        }
+    }
+
+    private void saveWalkSession() {
+        WalkData.Session copy;
+        synchronized (walkLock) {
+            copy = WalkData.copy(walkSession);
+        }
+        if (copy == null || (copy.sampleCount() == 0 && copy.path.isEmpty())) {
+            return;
+        }
+        try {
+            File file = walkStore.save(copy);
+            walkSavedPath = file.getAbsolutePath();
+        } catch (Exception e) {
+            android.util.Log.w("PixieDust", "walk session save failed: " + e.getMessage());
+        }
+    }
+
     // ------------------------------------------------------------------ attack
 
     public void startAttack(AccessPoint accessPoint, boolean deep, boolean autoVerify) {
-        if (auditing) {
+        if (auditing || walking) {
             return;
         }
         cancelCurrent();
@@ -459,7 +755,7 @@ public final class Repo {
     }
 
     public void verifyPin(AccessPoint accessPoint, String pin) {
-        if (accessPoint == null || pin == null || pin.isEmpty() || auditing) {
+        if (accessPoint == null || pin == null || pin.isEmpty() || auditing || walking) {
             return;
         }
         attacking = true;
@@ -534,7 +830,7 @@ public final class Repo {
     public void captureHandshake(final AccessPoint accessPoint, final int timeoutSeconds,
                                  final boolean deauth) {
         if (accessPoint == null || scanning || attacking || capturing || harvestingPmkid
-                || auditing) {
+                || auditing || walking) {
             return;
         }
         capturing = true;
@@ -639,7 +935,7 @@ public final class Repo {
      */
     public void startPmkidAttack(final AccessPoint accessPoint, final int timeoutSeconds) {
         if (accessPoint == null || scanning || attacking || capturing || harvestingPmkid
-                || auditing) {
+                || auditing || walking) {
             return;
         }
         harvestingPmkid = true;
@@ -734,7 +1030,7 @@ public final class Repo {
      */
     private boolean beginAudit(AccessPoint accessPoint, String tool) {
         if (accessPoint == null || scanning || attacking || capturing
-                || harvestingPmkid || auditing) {
+                || harvestingPmkid || auditing || walking) {
             return false;
         }
         auditing = true;
@@ -1430,6 +1726,7 @@ public final class Repo {
             attacking = false;
             capturing = false;
             harvestingPmkid = false;
+            walking = false;
             stage = Stage.FAILED;
             adapterDescription = "";
             error = PixieError.of(PixieError.Kind.USB_DETACHED);
@@ -1439,6 +1736,7 @@ public final class Repo {
 
     public void shutdown() {
         main.removeCallbacks(ticker);
+        walking = false;
         bridge.cancelScan();
         Future<?> task = running;
         if (task != null) {

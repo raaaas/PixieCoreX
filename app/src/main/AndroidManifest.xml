@@ -10,14 +10,19 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-feature
+        android:name="android.hardware.location.gps"
+        android:required="false" />
     <!-- Only for Android 9 and older: publishing the pcap to Download/Handshake pixie.
          Android 10+ uses MediaStore and needs no storage permission. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
-    <!-- Network access exists only for the optional update check: one HTTPS GET
-         of the release manifest and, if the user asks, the APK download. No
-         telemetry, no account, no background traffic. -->
+    <!-- Network access is used for the optional update check (one HTTPS GET of
+         the release manifest and, if the user asks, the APK download) and for
+         OpenStreetMap tile requests in Walk mode. No telemetry, no account. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Installing the verified update still needs the user's explicit tap in the
@@ -102,6 +107,10 @@
             android:exported="false" />
         <activity
             android:name=".ui.ToolsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.WalkActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="false" />
         <activity
             android:name=".ui.SpeedTestActivity"

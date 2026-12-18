@@ -143,7 +143,7 @@ public class AuditActivity extends AppCompatActivity implements Repo.Listener {
             return;
         }
         boolean busy = repo.scanning || repo.attacking || repo.capturing
-                || repo.harvestingPmkid;
+                || repo.harvestingPmkid || repo.walking;
         if (busy) {
             if (retries >= MAX_RETRIES) {
                 waiting = false;
