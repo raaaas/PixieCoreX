@@ -33,6 +33,8 @@ public final class Adapters {
         ALL.add(new Info(0x148f, 0x5370, "RT5370", "Ralink RT5370", "2.4 GHz"));
         ALL.add(new Info(0x148f, 0x5372, "RT5372", "Ralink RT5372", "2.4/5 GHz"));
         ALL.add(new Info(0x148f, 0x5572, "RT5572", "Ralink RT5572 MIMO", "2.4/5 GHz"));
+        ALL.add(new Info(0x148f, 0x3572, "RT3572", "Ralink RT3572 (AWUS051NH v2)", "2.4/5 GHz"));
+        ALL.add(new Info(0x1737, 0x0079, "RT3572", "Linksys WUSB600N v2", "2.4/5 GHz"));
         ALL.add(new Info(0x148f, 0x3070, "RT3070", "Ralink RT3070 high power", "2.4 GHz"));
         ALL.add(new Info(0x148f, 0x2570, "RT2570", "Ralink RT2570 legacy", "2.4 GHz"));
 

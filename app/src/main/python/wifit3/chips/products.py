@@ -235,6 +235,7 @@ class Linksys(ProductName):
     WUSB54GP_V4 = "WUSB54GP v4"
     WUSB54GC_V2 = "WUSB54GC v2"  # https://wikidevi.wi-cat.ru/Linksys_WUSB54GC_v2
     WUSB54G_V4  = "WUSB54G v4"
+    WUSB600N_V2 = "Linksys WUSB600N v2"
     WUSB6300    = "Linksys WUSB6300"
     WUSB6300_V2 = "WUSB6300 v2"
     WUSB6400M   = "WUSB6400M"

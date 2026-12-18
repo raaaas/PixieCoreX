@@ -4,8 +4,11 @@
     <usb-device vendor-id="5263" product-id="21360" />
     <usb-device vendor-id="5263" product-id="21362" />
     <usb-device vendor-id="5263" product-id="21874" />
+    <usb-device vendor-id="5263" product-id="13682" />
     <usb-device vendor-id="5263" product-id="12400" />
     <usb-device vendor-id="5263" product-id="9584" />
+    <!-- Linksys WUSB600N v2 (RT3572) -->
+    <usb-device vendor-id="5943" product-id="121" />
     <usb-device vendor-id="3725" product-id="30209" />
     <usb-device vendor-id="5263" product-id="30209" />
     <usb-device vendor-id="3725" product-id="30224" />
