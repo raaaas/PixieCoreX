@@ -131,6 +131,20 @@ public final class HistoryStore {
         write(entries);
     }
 
+    /** Newest recovered/imported password for this BSSID, or "" when none is known. */
+    public synchronized String knownPassword(String bssid) {
+        if (bssid == null || bssid.trim().isEmpty()) {
+            return "";
+        }
+        for (Entry e : all()) {
+            if (!e.isHandshake() && bssid.equalsIgnoreCase(e.bssid)
+                    && e.psk != null && !e.psk.trim().isEmpty()) {
+                return e.psk.trim();
+            }
+        }
+        return "";
+    }
+
     public synchronized void clear() {
         sp.edit().remove(KEY_ENTRIES).apply();
     }

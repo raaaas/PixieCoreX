@@ -674,6 +674,39 @@
     <string name="tools_no_browser">No browser to open that link</string>
     <string name="tools_walk_title">Walk mode &amp; signal map</string>
     <string name="tools_walk_sub">Fast GPS scan to locate APs and clients</string>
+    <string name="tools_network_map_title">Network map</string>
+    <string name="tools_network_map_sub">Select an AP and discover connected devices</string>
+
+    <!-- ================= Network map ================= -->
+    <string name="network_map_title">Network map</string>
+    <string name="network_map_subtitle">Select an AP, then scan its devices</string>
+    <string name="network_map_select">Select</string>
+    <string name="network_map_no_ap_title">No network selected</string>
+    <string name="network_map_no_ap_meta">Scan Wi-Fi first, then pick an AP</string>
+    <string name="network_map_networks_title">Select network</string>
+    <string name="network_map_networks_empty">No networks found. Run a scan from the main screen first.</string>
+    <string name="network_map_network_row">%1$s · %2$s · %3$s</string>
+    <string name="network_map_password_label">Wi-Fi password</string>
+    <string name="network_map_password_hint">Network password</string>
+    <string name="network_map_open_hint">Open network — no password needed</string>
+    <string name="network_map_password_required">Password required — recover or import it, or type it</string>
+    <string name="network_map_password_history">Password loaded from History</string>
+    <string name="network_map_password_manual">Password entered manually</string>
+    <string name="network_map_scan">Scan network</string>
+    <string name="network_map_scanning">Scanning…</string>
+    <string name="network_map_hint_no_ap">Select a network first.</string>
+    <string name="network_map_hint_password">Enter the password (or import/recover it) to enable Scan network.</string>
+    <string name="network_map_hint_ready">Ready. The phone Wi-Fi will join this network during the scan.</string>
+    <string name="network_map_hint_open">Open network: no password needed.</string>
+    <string name="network_map_hint_scanning">Joining the network and probing devices…</string>
+    <string name="network_map_status_idle">Wireless clients come from the USB monitor adapter; LAN devices require the password (or an open network).</string>
+    <string name="network_map_stats">Monitor clients: %1$d · LAN devices: %2$d</string>
+    <string name="network_map_scan_started">Connecting to Wi-Fi…</string>
+    <string name="network_map_scan_failed">Scan failed: %1$s</string>
+    <string name="network_map_scan_done">Found %1$d LAN device(s) on %2$s (%3$s)</string>
+    <string name="network_map_scan_cancelled">Scan cancelled</string>
+    <string name="network_map_permission_needed">Wi-Fi permission is required to scan the local network.</string>
+    <string name="network_map_monitor_scanning">Monitor scan running…</string>
 
     <!-- ================= Walk mode / signal map ================= -->
     <string name="walk_title">Walk mode</string>

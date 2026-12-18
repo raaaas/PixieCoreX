@@ -808,6 +808,16 @@ def pmkid_attack(
             return {**empty, "error": str(exc), "traceback": tb}
 
 
+def lookup_vendor(mac: str) -> str:
+    """Offline OUI vendor lookup for a device MAC (no network, no radio)."""
+    try:
+        from wifit3.id.common import vendor_for_mac
+
+        return vendor_for_mac(mac or "") or ""
+    except Exception:
+        return ""
+
+
 def known_pins(
     bssid: str,
     ssid: str = "",

@@ -206,6 +206,14 @@ public final class Bridge {
         return out;
     }
 
+    public String lookupVendor(String mac) {
+        try {
+            return orEmpty(str(module().callAttr("lookup_vendor", mac == null ? "" : mac)));
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     // -------------------------------------------------------------- handshake
 
     public Data.Handshake captureHandshake(String bssid, String ssid, int channel, float timeout,
