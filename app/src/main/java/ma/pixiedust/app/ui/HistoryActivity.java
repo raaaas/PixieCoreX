@@ -25,8 +25,10 @@ import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.zip.ZipEntry;
@@ -108,6 +110,42 @@ public class HistoryActivity extends AppCompatActivity {
 
     // ------------------------------------------------------------ wifit3 import
 
+    /** Collects one import pass; potfiles/jobs resolve after every capture was indexed. */
+    private static final class ImportBatch {
+        final Map<String, HistoryStore.Entry> entries = new LinkedHashMap<>();
+        final List<byte[]> potfiles = new ArrayList<>();
+        final List<byte[]> jobs = new ArrayList<>();
+        final Wifit3Import.CaptureIndex captures = new Wifit3Import.CaptureIndex();
+
+        void add(HistoryStore.Entry entry) {
+            if (entry == null) {
+                return;
+            }
+            String key = entry.type + "|" + upper(entry.bssid) + "|" + entry.pin
+                    + "|" + entry.psk + "|" + entry.path;
+            if (!entries.containsKey(key)) {
+                entries.put(key, entry);
+            }
+        }
+
+        void resolveDeferred() {
+            for (byte[] data : potfiles) {
+                for (HistoryStore.Entry entry : Wifit3Import.parsePotfile(data, captures)) {
+                    add(entry);
+                }
+            }
+            for (byte[] data : jobs) {
+                for (HistoryStore.Entry entry : Wifit3Import.parseJobs(data, captures)) {
+                    add(entry);
+                }
+            }
+        }
+
+        private static String upper(String value) {
+            return value == null ? "" : value.toUpperCase(Locale.US);
+        }
+    }
+
     private void importFiles(List<Uri> uris) {
         if (importing) {
             return;
@@ -116,7 +154,7 @@ public class HistoryActivity extends AppCompatActivity {
         b.btnImport.setEnabled(false);
         b.btnImport.setText(R.string.history_importing);
         io.execute(() -> {
-            List<HistoryStore.Entry> found = new ArrayList<>();
+            ImportBatch batch = new ImportBatch();
             boolean readError = false;
             for (Uri uri : uris) {
                 String name = displayName(uri);
@@ -133,22 +171,23 @@ public class HistoryActivity extends AppCompatActivity {
                     boolean zip = name.toLowerCase(Locale.US).endsWith(".zip")
                             || (b0 == 'P' && b1 == 'K');
                     if (zip) {
-                        readZip(in, found);
+                        readZip(in, batch);
                     } else {
                         byte[] data = readBytes(in, MAX_BINARY_BYTES);
                         if (data == null) {
                             readError = true;
                         } else {
-                            processFile(name, data, found);
+                            processFile(name, data, batch);
                         }
                     }
                 } catch (Exception e) {
                     readError = true;
                 }
             }
+            batch.resolveDeferred();
             int credentials = 0;
             int captures = 0;
-            for (HistoryStore.Entry entry : found) {
+            for (HistoryStore.Entry entry : batch.entries.values()) {
                 history.add(entry);
                 if (entry.isHandshake()) {
                     captures++;
@@ -156,7 +195,7 @@ public class HistoryActivity extends AppCompatActivity {
                     credentials++;
                 }
             }
-            final int count = found.size();
+            final int count = batch.entries.size();
             final int credentialCount = credentials;
             final int captureCount = captures;
             final boolean error = readError;
@@ -164,13 +203,26 @@ public class HistoryActivity extends AppCompatActivity {
         });
     }
 
-    private void processFile(String name, byte[] data, List<HistoryStore.Entry> out) {
+    private void processFile(String name, byte[] data, ImportBatch batch) {
+        String lower = baseName(name).toLowerCase(Locale.US);
+        if (lower.endsWith(".potfile")) {
+            batch.potfiles.add(data);
+            return;
+        }
+        if ("jobs.json".equals(lower)) {
+            batch.jobs.add(data);
+            return;
+        }
+        if (lower.endsWith(".run")) {
+            batch.add(Wifit3Import.parseRun(name, data));
+            return;
+        }
         Wifit3Import.ImportedFile imported = Wifit3Import.parseFile(name, data);
         if (imported == null) {
             return;
         }
         if (imported.credential != null) {
-            out.add(imported.credential);
+            batch.add(imported.credential);
         }
         if (imported.capture != null) {
             String path = "";
@@ -183,11 +235,21 @@ public class HistoryActivity extends AppCompatActivity {
             }
             imported.capture.path = path == null || path.isEmpty()
                     ? imported.captureName : path;
-            out.add(imported.capture);
+            batch.captures.remember(imported.capture);
+            batch.add(imported.capture);
         }
     }
 
-    private void readZip(InputStream stream, List<HistoryStore.Entry> out) {
+    private static String baseName(String name) {
+        if (name == null) {
+            return "";
+        }
+        String value = name.replace('\\', '/');
+        int slash = value.lastIndexOf('/');
+        return slash >= 0 ? value.substring(slash + 1) : value;
+    }
+
+    private void readZip(InputStream stream, ImportBatch batch) {
         ZipInputStream zip = new ZipInputStream(stream);
         int entries = 0;
         while (entries < MAX_ZIP_ENTRIES) {
@@ -201,10 +263,12 @@ public class HistoryActivity extends AppCompatActivity {
                     continue;
                 }
                 String name = entry.getName() == null ? "" : entry.getName();
-                String lower = name.toLowerCase(Locale.US);
-                boolean text = lower.endsWith(".txt") || lower.endsWith(".log");
-                boolean binary = lower.endsWith(".pcap") || lower.endsWith(".pcapng")
-                        || lower.endsWith(".cap") || lower.endsWith(".hc22000");
+                String base = baseName(name).toLowerCase(Locale.US);
+                boolean text = base.endsWith(".txt") || base.endsWith(".log")
+                        || base.endsWith(".potfile") || base.endsWith(".run")
+                        || "jobs.json".equals(base);
+                boolean binary = base.endsWith(".pcap") || base.endsWith(".pcapng")
+                        || base.endsWith(".cap") || base.endsWith(".hc22000");
                 if (!text && !binary) {
                     continue;
                 }
@@ -212,7 +276,7 @@ public class HistoryActivity extends AppCompatActivity {
                 if (data == null) {
                     continue;
                 }
-                processFile(name, data, out);
+                processFile(name, data, batch);
             } catch (Exception e) {
                 break;
             }

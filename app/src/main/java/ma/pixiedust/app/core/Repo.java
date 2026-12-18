@@ -690,7 +690,7 @@ public final class Repo {
                         accessPoint.bssid,
                         accessPoint.ssid,
                         accessPoint.channel,
-                        defaultModes(),
+                        defaultModes(deep),
                         deep,
                         "native",
                         35f,
@@ -2044,11 +2044,14 @@ public final class Repo {
         return a == null ? b == null : a.equals(b);
     }
 
-    private List<String> defaultModes() {
+    private List<String> defaultModes(boolean deep) {
         List<String> modes = new ArrayList<>();
         modes.add("null");
         modes.add("static");
         modes.add("ralink");
+        if (deep) {
+            modes.add("rtl819x");
+        }
         return modes;
     }
 

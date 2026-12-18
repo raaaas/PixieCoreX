@@ -1,9 +1,14 @@
 package ma.pixiedust.app.core;
 
+import org.json.JSONObject;
+
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -42,6 +47,195 @@ public final class Wifit3Import {
         public String captureName = "";
         public String captureText = "";
         public byte[] captureBytes;
+    }
+
+    /**
+     * Captures already parsed in the same import pass. Hashcat potfiles carry
+     * only the SSID hex and password, so they are resolved against these rows.
+     */
+    public static final class CaptureIndex {
+        final Map<String, HistoryStore.Entry> bySsidHex = new HashMap<>();
+        final Map<String, HistoryStore.Entry> byBssid = new HashMap<>();
+
+        public void remember(HistoryStore.Entry capture) {
+            if (capture == null || !capture.isHandshake()) {
+                return;
+            }
+            String bssid = normalizeBssid(capture.bssid);
+            if (!bssid.isEmpty()) {
+                byBssid.put(bssid, capture);
+            }
+            String ssid = capture.ssid == null ? "" : capture.ssid.trim();
+            if (!ssid.isEmpty()) {
+                bySsidHex.put(ssidHex(ssid), capture);
+            }
+        }
+    }
+
+    /** Parses one wifit3 .run resume file. */
+    public static HistoryStore.Entry parseRun(String fileName, byte[] data) {
+        if (data == null || data.length == 0) {
+            return null;
+        }
+        try {
+            JSONObject obj = new JSONObject(new String(data, StandardCharsets.UTF_8));
+            String bssid = normalizeBssid(obj.optString("bssid", ""));
+            if (bssid.isEmpty()) {
+                return null;
+            }
+            String pin = cleanValue(obj.optString("found_pin", ""));
+            String psk = cleanValue(obj.optString("found_psk", ""));
+            if (pin.isEmpty() && psk.isEmpty()) {
+                return null;
+            }
+            HistoryStore.Entry entry = credential(obj.optString("ssid", ""), bssid, pin, psk);
+            double updated = obj.optDouble("updated", 0.0);
+            if (updated > 0.0) {
+                entry.timestamp = (long) (updated * 1000.0);
+            }
+            return entry;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Parses wifit3's vault jobs.json entries that hold a recovered password. */
+    public static List<HistoryStore.Entry> parseJobs(byte[] data, CaptureIndex index) {
+        List<HistoryStore.Entry> out = new ArrayList<>();
+        if (data == null || data.length == 0 || index == null) {
+            return out;
+        }
+        try {
+            JSONObject root = new JSONObject(new String(data, StandardCharsets.UTF_8));
+            Iterator<String> ids = root.keys();
+            while (ids.hasNext()) {
+                JSONObject job = root.optJSONObject(ids.next());
+                if (job == null) {
+                    continue;
+                }
+                String key = cleanValue(job.optString("key", ""));
+                if (key.isEmpty() || "null".equalsIgnoreCase(key)) {
+                    continue;
+                }
+                String base = baseName(job.optString("capture_path", ""));
+                String bssid = bssidFromFileName(base);
+                if (bssid.isEmpty()) {
+                    continue;
+                }
+                HistoryStore.Entry capture = index.byBssid.get(bssid);
+                String ssid = capture == null ? ssidFromFileName(base, bssid) : capture.ssid;
+                HistoryStore.Entry entry = credential(ssid, bssid, "", key);
+                if (capture != null && capture.timestamp > 0L) {
+                    entry.timestamp = capture.timestamp;
+                }
+                out.add(entry);
+            }
+        } catch (Exception ignored) {
+            // A broken jobs file must not break the rest of the import.
+        }
+        return out;
+    }
+
+    /** Parses a hashcat 22000 potfile, pairing each line with its captured SSID/BSSID. */
+    public static List<HistoryStore.Entry> parsePotfile(byte[] data, CaptureIndex index) {
+        List<HistoryStore.Entry> out = new ArrayList<>();
+        if (data == null || data.length == 0 || index == null) {
+            return out;
+        }
+        String text = new String(data, StandardCharsets.UTF_8);
+        for (String raw : text.split("\\r?\\n")) {
+            String line = raw.trim();
+            if (line.isEmpty() || line.startsWith("#")) {
+                continue;
+            }
+            int star = line.indexOf('*');
+            if (star <= 0) {
+                continue;
+            }
+            int colon = line.indexOf(':', star + 1);
+            if (colon <= star + 1) {
+                continue;
+            }
+            String ssidHex = line.substring(star + 1, colon).trim().toLowerCase(Locale.US);
+            String psk = decodePotfilePassword(line.substring(colon + 1).trim());
+            if (ssidHex.isEmpty() || psk.isEmpty()) {
+                continue;
+            }
+            HistoryStore.Entry capture = index.bySsidHex.get(ssidHex);
+            if (capture == null) {
+                continue;
+            }
+            HistoryStore.Entry entry = credential(capture.ssid, capture.bssid, "", psk);
+            if (capture.timestamp > 0L) {
+                entry.timestamp = capture.timestamp;
+            }
+            out.add(entry);
+        }
+        return out;
+    }
+
+    private static HistoryStore.Entry credential(String ssid, String bssid, String pin, String psk) {
+        HistoryStore.Entry entry = new HistoryStore.Entry();
+        entry.type = HistoryStore.TYPE_CREDENTIALS;
+        entry.ssid = ssid == null ? "" : ssid.trim();
+        entry.bssid = bssid;
+        entry.pin = pin == null ? "" : pin;
+        entry.psk = psk == null ? "" : psk;
+        entry.complete = true;
+        entry.source = HistoryStore.SOURCE_WIFIT3;
+        entry.timestamp = System.currentTimeMillis();
+        return entry;
+    }
+
+    private static String cleanValue(String value) {
+        if (value == null) {
+            return "";
+        }
+        String clean = value.trim();
+        if ("<empty>".equals(clean)) {
+            return "";
+        }
+        return clean;
+    }
+
+    private static String decodePotfilePassword(String value) {
+        if (value.startsWith("$HEX[") && value.endsWith("]")) {
+            byte[] bytes = hexBytes(value.substring(5, value.length() - 1));
+            if (bytes != null) {
+                return new String(bytes, StandardCharsets.UTF_8);
+            }
+        }
+        return value;
+    }
+
+    private static String ssidHex(String ssid) {
+        byte[] bytes = ssid.getBytes(StandardCharsets.UTF_8);
+        StringBuilder out = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            out.append(String.format(Locale.US, "%02x", b & 0xff));
+        }
+        return out.toString();
+    }
+
+    private static String bssidFromFileName(String base) {
+        if (base == null) {
+            return "";
+        }
+        Matcher m = Pattern.compile("([0-9A-Fa-f]{2}(?:-[0-9A-Fa-f]{2}){5})").matcher(base);
+        return m.find() ? normalizeBssid(m.group(1)) : "";
+    }
+
+    private static String ssidFromFileName(String base, String bssid) {
+        if (base == null) {
+            return "";
+        }
+        String dashed = bssid.toLowerCase(Locale.US).replace(':', '-');
+        int at = base.toLowerCase(Locale.US).indexOf("_" + dashed);
+        if (at < 0) {
+            int dot = base.lastIndexOf('.');
+            return dot > 0 ? base.substring(0, dot) : base;
+        }
+        return base.substring(0, at);
     }
 
     public static HistoryStore.Entry parse(String fileName, String text) {

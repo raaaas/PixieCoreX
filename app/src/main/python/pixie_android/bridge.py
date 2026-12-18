@@ -1239,7 +1239,9 @@ def auto_attack(
                 wps=True,
             )
 
-            coro_timeout = max(95.0, float(timeout) + 60.0) if auto_verify else max(25.0, float(timeout) + 20.0)
+            coro_timeout = max(185.0, float(timeout) + 150.0) if auto_verify else max(25.0, float(timeout) + 20.0)
+            if "rtl819x" in resolved_modes:
+                coro_timeout = max(320.0, float(timeout) + 290.0)
             res = _safe_run(
                 _active_session.auto_pin_to_psk(
                     target_ap,
