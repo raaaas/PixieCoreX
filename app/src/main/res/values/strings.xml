@@ -473,6 +473,11 @@
     <string name="history_empty_title">Nothing saved yet</string>
     <string name="history_empty_body">Captured handshakes and networks where a PIN or password was recovered appear here.</string>
     <string name="history_clear">Clear</string>
+    <string name="history_import">Import</string>
+    <string name="history_importing">Importing…</string>
+    <string name="history_import_done">Imported %1$d wifit3 WPS result(s)</string>
+    <string name="history_import_none">No wifit3 WPS results found</string>
+    <string name="history_import_failed">Could not read those files</string>
     <string name="history_clear_confirm">Delete all history?</string>
     <string name="history_clear_body">This removes the list only. Pcap files already saved in the handshake folder are not deleted.</string>
     <string name="history_type_handshake">Handshake</string>

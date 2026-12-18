@@ -1,34 +1,59 @@
 package ma.pixiedust.app.ui;
 
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Bundle;
 import android.graphics.Typeface;
+import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.widget.TextViewCompat;
 
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import ma.pixiedust.app.PixieApp;
 import ma.pixiedust.app.R;
 import ma.pixiedust.app.core.HistoryStore;
+import ma.pixiedust.app.core.Wifit3Import;
 import ma.pixiedust.app.databinding.ActivityHistoryBinding;
 
 /** Private on-device record of verified captures and recovered credentials. */
 public class HistoryActivity extends AppCompatActivity {
 
+    private static final int MAX_TEXT_BYTES = 512 * 1024;
+    private static final int MAX_ZIP_ENTRIES = 2000;
+
     private ActivityHistoryBinding b;
     private HistoryStore history;
     private boolean pixieTab;
+    private boolean importing;
+    private ActivityResultLauncher<String[]> pickImport;
+    private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "history-import");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -38,7 +63,20 @@ public class HistoryActivity extends AppCompatActivity {
         Ui.paintSystemBars(this);
         history = PixieApp.from(this).repo().history();
 
+        pickImport = registerForActivityResult(
+                new ActivityResultContracts.OpenMultipleDocuments(),
+                uris -> {
+                    if (uris != null && !uris.isEmpty()) {
+                        importFiles(uris);
+                    }
+                });
+
         b.btnBack.setOnClickListener(v -> finish());
+        b.btnImport.setOnClickListener(v -> {
+            if (!importing) {
+                pickImport.launch(new String[]{"*/*"});
+            }
+        });
         b.btnClear.setOnClickListener(v -> confirmClear());
         b.tabHandshake.setOnClickListener(v -> selectTab(false));
         b.tabPixie.setOnClickListener(v -> selectTab(true));
@@ -49,6 +87,148 @@ public class HistoryActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         render();
+    }
+
+    @Override
+    protected void onDestroy() {
+        io.shutdownNow();
+        super.onDestroy();
+    }
+
+    // ------------------------------------------------------------ wifit3 import
+
+    private void importFiles(List<Uri> uris) {
+        if (importing) {
+            return;
+        }
+        importing = true;
+        b.btnImport.setEnabled(false);
+        b.btnImport.setText(R.string.history_importing);
+        io.execute(() -> {
+            List<HistoryStore.Entry> found = new ArrayList<>();
+            boolean readError = false;
+            for (Uri uri : uris) {
+                String name = displayName(uri);
+                try (InputStream raw = getContentResolver().openInputStream(uri)) {
+                    if (raw == null) {
+                        readError = true;
+                        continue;
+                    }
+                    BufferedInputStream in = new BufferedInputStream(raw);
+                    in.mark(4);
+                    int b0 = in.read();
+                    int b1 = in.read();
+                    in.reset();
+                    boolean zip = name.toLowerCase(Locale.US).endsWith(".zip")
+                            || (b0 == 'P' && b1 == 'K');
+                    if (zip) {
+                        readZip(in, found);
+                    } else {
+                        String text = readText(in, MAX_TEXT_BYTES);
+                        HistoryStore.Entry entry = text == null ? null : Wifit3Import.parse(name, text);
+                        if (entry != null) {
+                            found.add(entry);
+                        }
+                    }
+                } catch (Exception e) {
+                    readError = true;
+                }
+            }
+            for (HistoryStore.Entry entry : found) {
+                history.add(entry);
+            }
+            final int count = found.size();
+            final boolean error = readError;
+            runOnUiThread(() -> finishImport(count, error));
+        });
+    }
+
+    private void readZip(InputStream stream, List<HistoryStore.Entry> out) {
+        ZipInputStream zip = new ZipInputStream(stream);
+        int entries = 0;
+        while (entries < MAX_ZIP_ENTRIES) {
+            try {
+                ZipEntry entry = zip.getNextEntry();
+                if (entry == null) {
+                    break;
+                }
+                entries++;
+                if (entry.isDirectory()) {
+                    continue;
+                }
+                String name = entry.getName() == null ? "" : entry.getName();
+                String lower = name.toLowerCase(Locale.US);
+                if (!lower.endsWith(".txt") && !lower.endsWith(".log")) {
+                    continue;
+                }
+                String text = readText(zip, MAX_TEXT_BYTES);
+                if (text == null) {
+                    continue;
+                }
+                HistoryStore.Entry parsed = Wifit3Import.parse(name, text);
+                if (parsed != null) {
+                    out.add(parsed);
+                }
+            } catch (Exception e) {
+                break;
+            }
+        }
+    }
+
+    private void finishImport(int count, boolean error) {
+        importing = false;
+        if (b == null || isFinishing() || isDestroyed()) {
+            return;
+        }
+        b.btnImport.setText(R.string.history_import);
+        b.btnImport.setEnabled(true);
+        if (count > 0) {
+            pixieTab = true;
+            Ui.toast(this, getString(R.string.history_import_done, count));
+        } else if (error) {
+            Ui.toast(this, R.string.history_import_failed);
+        } else {
+            Ui.toast(this, R.string.history_import_none);
+        }
+        render();
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int index = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) {
+                    String name = c.getString(index);
+                    if (name != null && !name.trim().isEmpty()) {
+                        return name;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Fall back to the URI's last segment.
+        }
+        String last = uri.getLastPathSegment();
+        return last == null ? "" : last;
+    }
+
+    private static String readText(InputStream in, int maxBytes) {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[16 * 1024];
+            int total = 0;
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                total += read;
+                if (total > maxBytes) {
+                    return null;
+                }
+                out.write(buffer, 0, read);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private void selectTab(boolean pixie) {
