@@ -1323,12 +1323,17 @@ public final class Repo {
      * {@code ""} when the save failed; never a path that does not exist.
      */
     public String publishText(String name, String text, String mime, String subfolder) {
+        return publishBytes(name, text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8),
+                mime, subfolder);
+    }
+
+    public String publishBytes(String name, byte[] data, String mime, String subfolder) {
         File dir = new File(context.getCacheDir(), "export");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         File staged = new File(dir, name);
         try (FileOutputStream out = new FileOutputStream(staged)) {
-            out.write(text.getBytes(StandardCharsets.UTF_8));
+            out.write(data == null ? new byte[0] : data);
         } catch (Exception e) {
             return "";
         }

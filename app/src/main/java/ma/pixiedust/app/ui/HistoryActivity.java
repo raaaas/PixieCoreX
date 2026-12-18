@@ -35,16 +35,19 @@ import java.util.zip.ZipInputStream;
 import ma.pixiedust.app.PixieApp;
 import ma.pixiedust.app.R;
 import ma.pixiedust.app.core.HistoryStore;
+import ma.pixiedust.app.core.Repo;
 import ma.pixiedust.app.core.Wifit3Import;
 import ma.pixiedust.app.databinding.ActivityHistoryBinding;
 
 /** Private on-device record of verified captures and recovered credentials. */
 public class HistoryActivity extends AppCompatActivity {
 
-    private static final int MAX_TEXT_BYTES = 512 * 1024;
+    private static final int MAX_TEXT_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_BINARY_BYTES = 32 * 1024 * 1024;
     private static final int MAX_ZIP_ENTRIES = 2000;
 
     private ActivityHistoryBinding b;
+    private Repo repo;
     private HistoryStore history;
     private boolean pixieTab;
     private boolean importing;
@@ -61,7 +64,8 @@ public class HistoryActivity extends AppCompatActivity {
         b = ActivityHistoryBinding.inflate(getLayoutInflater());
         setContentView(b.getRoot());
         Ui.paintSystemBars(this);
-        history = PixieApp.from(this).repo().history();
+        repo = PixieApp.from(this).repo();
+        history = repo.history();
 
         pickImport = registerForActivityResult(
                 new ActivityResultContracts.OpenMultipleDocuments(),
@@ -124,23 +128,56 @@ public class HistoryActivity extends AppCompatActivity {
                     if (zip) {
                         readZip(in, found);
                     } else {
-                        String text = readText(in, MAX_TEXT_BYTES);
-                        HistoryStore.Entry entry = text == null ? null : Wifit3Import.parse(name, text);
-                        if (entry != null) {
-                            found.add(entry);
+                        byte[] data = readBytes(in, MAX_BINARY_BYTES);
+                        if (data == null) {
+                            readError = true;
+                        } else {
+                            processFile(name, data, found);
                         }
                     }
                 } catch (Exception e) {
                     readError = true;
                 }
             }
+            int credentials = 0;
+            int captures = 0;
             for (HistoryStore.Entry entry : found) {
                 history.add(entry);
+                if (entry.isHandshake()) {
+                    captures++;
+                } else {
+                    credentials++;
+                }
             }
             final int count = found.size();
+            final int credentialCount = credentials;
+            final int captureCount = captures;
             final boolean error = readError;
-            runOnUiThread(() -> finishImport(count, error));
+            runOnUiThread(() -> finishImport(count, credentialCount, captureCount, error));
         });
+    }
+
+    private void processFile(String name, byte[] data, List<HistoryStore.Entry> out) {
+        Wifit3Import.ImportedFile imported = Wifit3Import.parseFile(name, data);
+        if (imported == null) {
+            return;
+        }
+        if (imported.credential != null) {
+            out.add(imported.credential);
+        }
+        if (imported.capture != null) {
+            String path = "";
+            if (imported.captureBytes != null) {
+                path = repo.publishBytes(imported.captureName, imported.captureBytes,
+                        "application/vnd.tcpdump.pcap", "wifit3");
+            } else if (imported.captureText != null) {
+                path = repo.publishText(imported.captureName, imported.captureText,
+                        "application/octet-stream", "wifit3");
+            }
+            imported.capture.path = path == null || path.isEmpty()
+                    ? imported.captureName : path;
+            out.add(imported.capture);
+        }
     }
 
     private void readZip(InputStream stream, List<HistoryStore.Entry> out) {
@@ -158,24 +195,24 @@ public class HistoryActivity extends AppCompatActivity {
                 }
                 String name = entry.getName() == null ? "" : entry.getName();
                 String lower = name.toLowerCase(Locale.US);
-                if (!lower.endsWith(".txt") && !lower.endsWith(".log")) {
+                boolean text = lower.endsWith(".txt") || lower.endsWith(".log");
+                boolean binary = lower.endsWith(".pcap") || lower.endsWith(".pcapng")
+                        || lower.endsWith(".cap") || lower.endsWith(".hc22000");
+                if (!text && !binary) {
                     continue;
                 }
-                String text = readText(zip, MAX_TEXT_BYTES);
-                if (text == null) {
+                byte[] data = readBytes(zip, binary ? MAX_BINARY_BYTES : MAX_TEXT_BYTES);
+                if (data == null) {
                     continue;
                 }
-                HistoryStore.Entry parsed = Wifit3Import.parse(name, text);
-                if (parsed != null) {
-                    out.add(parsed);
-                }
+                processFile(name, data, out);
             } catch (Exception e) {
                 break;
             }
         }
     }
 
-    private void finishImport(int count, boolean error) {
+    private void finishImport(int count, int credentials, int captures, boolean error) {
         importing = false;
         if (b == null || isFinishing() || isDestroyed()) {
             return;
@@ -183,7 +220,7 @@ public class HistoryActivity extends AppCompatActivity {
         b.btnImport.setText(R.string.history_import);
         b.btnImport.setEnabled(true);
         if (count > 0) {
-            pixieTab = true;
+            pixieTab = credentials > 0 || captures == 0;
             Ui.toast(this, getString(R.string.history_import_done, count));
         } else if (error) {
             Ui.toast(this, R.string.history_import_failed);
@@ -212,7 +249,7 @@ public class HistoryActivity extends AppCompatActivity {
         return last == null ? "" : last;
     }
 
-    private static String readText(InputStream in, int maxBytes) {
+    private static byte[] readBytes(InputStream in, int maxBytes) {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buffer = new byte[16 * 1024];
@@ -225,7 +262,7 @@ public class HistoryActivity extends AppCompatActivity {
                 }
                 out.write(buffer, 0, read);
             }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            return out.toByteArray();
         } catch (Exception e) {
             return null;
         }
@@ -324,9 +361,14 @@ public class HistoryActivity extends AppCompatActivity {
         card.addView(content);
 
         boolean imported = entry.isImported();
-        int typeRes = entry.isHandshake()
-                ? R.string.history_type_handshake
-                : (imported ? R.string.history_type_imported : R.string.history_type_credentials);
+        int typeRes;
+        if (entry.isHandshake()) {
+            typeRes = imported
+                    ? R.string.history_type_handshake_imported : R.string.history_type_handshake;
+        } else {
+            typeRes = imported
+                    ? R.string.history_type_imported : R.string.history_type_credentials;
+        }
         TextView type = text(getString(typeRes), R.style.TextAppearance_PixieDust_Caption);
         type.setTextColor(getColor(imported ? R.color.green : R.color.indigo));
         content.addView(type);
