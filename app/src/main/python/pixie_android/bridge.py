@@ -134,6 +134,9 @@ class _BridgeUI:
     def error(self, msg: str):
         self._record("ERROR", msg)
 
+    def bad(self, msg: str):
+        self._record("ERROR", msg)
+
     def param(self, msg: str):
         """A protocol value dumped verbatim (E-Nonce, PKR, E-Hash...)."""
         self._record("PARAM", msg)

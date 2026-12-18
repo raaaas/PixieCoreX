@@ -482,6 +482,7 @@
     <string name="history_clear_body">This removes the list only. Pcap files already saved in the handshake folder are not deleted.</string>
     <string name="history_type_handshake">Handshake</string>
     <string name="history_type_credentials">PIN / password</string>
+    <string name="history_type_imported">PIN / password · Imported from wifit3</string>
     <string name="history_meta">%1$d frames · %2$d clients</string>
     <string name="history_path">File: %1$s</string>
     <string name="history_pin">PIN: %1$s</string>

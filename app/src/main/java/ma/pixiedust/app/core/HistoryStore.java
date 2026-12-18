@@ -29,6 +29,7 @@ public final class HistoryStore {
 
     public static final String TYPE_HANDSHAKE = "handshake";
     public static final String TYPE_CREDENTIALS = "credentials";
+    public static final String SOURCE_WIFIT3 = "wifit3";
 
     private static final String FILE = "pixie_history";
     private static final String KEY_ENTRIES = "entries";
@@ -49,9 +50,14 @@ public final class HistoryStore {
         public int frames;
         public int clients;
         public boolean complete;
+        public String source = "";
 
         public boolean isHandshake() {
             return TYPE_HANDSHAKE.equals(type);
+        }
+
+        public boolean isImported() {
+            return SOURCE_WIFIT3.equalsIgnoreCase(source);
         }
     }
 
@@ -85,6 +91,7 @@ public final class HistoryStore {
                 e.frames = o.optInt("frames", 0);
                 e.clients = o.optInt("clients", 0);
                 e.complete = o.optBoolean("complete", false);
+                e.source = o.optString("source", "");
                 out.add(e);
             }
         } catch (Exception ignored) {
@@ -161,6 +168,7 @@ public final class HistoryStore {
                 o.put("frames", e.frames);
                 o.put("clients", e.clients);
                 o.put("complete", e.complete);
+                o.put("source", e.source);
                 array.put(o);
             } catch (Exception ignored) {
                 // skip this row, keep the rest

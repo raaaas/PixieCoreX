@@ -1724,11 +1724,13 @@ def _wps_log(ui):
         if text.startswith("[+] "):
             ui.ok(text[4:])
         elif text.startswith("[-] "):
-            getattr(ui, "error", ui.bad)(text[4:])
+            sink = getattr(ui, "error", None) or getattr(ui, "bad", None) or ui.info
+            sink(text[4:])
         elif text.startswith("[!] "):
             ui.warn(text[4:])
         elif text.startswith("[P] "):
-            getattr(ui, "param", ui.info)(text[4:])
+            sink = getattr(ui, "param", None) or ui.info
+            sink(text[4:])
         else:
             if text.startswith("[*] "):
                 text = text[4:]

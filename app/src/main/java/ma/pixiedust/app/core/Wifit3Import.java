@@ -92,6 +92,7 @@ public final class Wifit3Import {
         entry.pin = pin;
         entry.psk = psk;
         entry.complete = true;
+        entry.source = HistoryStore.SOURCE_WIFIT3;
         entry.timestamp = nameEpoch > 0L ? nameEpoch * 1000L : System.currentTimeMillis();
         return entry;
     }

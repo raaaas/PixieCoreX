@@ -323,10 +323,12 @@ public class HistoryActivity extends AppCompatActivity {
         content.setOrientation(LinearLayout.VERTICAL);
         card.addView(content);
 
-        TextView type = text(getString(entry.isHandshake()
-                ? R.string.history_type_handshake : R.string.history_type_credentials),
-                R.style.TextAppearance_PixieDust_Caption);
-        type.setTextColor(getColor(R.color.indigo));
+        boolean imported = entry.isImported();
+        int typeRes = entry.isHandshake()
+                ? R.string.history_type_handshake
+                : (imported ? R.string.history_type_imported : R.string.history_type_credentials);
+        TextView type = text(getString(typeRes), R.style.TextAppearance_PixieDust_Caption);
+        type.setTextColor(getColor(imported ? R.color.green : R.color.indigo));
         content.addView(type);
 
         String name = entry.ssid == null || entry.ssid.trim().isEmpty()
