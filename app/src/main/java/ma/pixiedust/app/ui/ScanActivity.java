@@ -74,14 +74,7 @@ public class ScanActivity extends AppCompatActivity implements Repo.Listener {
         b.btnHistory.setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
         b.btnTools.setOnClickListener(v -> startActivity(new Intent(this, ToolsActivity.class)));
         b.btnWalk.setOnClickListener(v -> startActivity(new Intent(this, WalkActivity.class)));
-        b.btnSupport.setOnClickListener(v -> {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW,
-                        Uri.parse("https://t.me/PixieDustapp")));
-            } catch (Exception ignored) {
-                Ui.toast(this, R.string.support_no_browser);
-            }
-        });
+        b.btnAuto.setOnClickListener(v -> onAutoClicked());
 
         askForNotificationPermission();
         handleIntent(getIntent());
@@ -117,6 +110,36 @@ public class ScanActivity extends AppCompatActivity implements Repo.Listener {
         } catch (Exception ignored) {
             Ui.toast(this, R.string.support_no_browser);
         }
+    }
+
+    private void onAutoClicked() {
+        if (repo.autoAttacking) {
+            repo.stopAutoAttack();
+            Ui.toast(this, R.string.auto_stopped);
+            return;
+        }
+        if (repo.scanning || repo.attacking || repo.capturing || repo.harvestingPmkid
+                || repo.auditing || repo.walking) {
+            Ui.toast(this, R.string.auto_busy);
+            return;
+        }
+        if (usb.findAttached() == null) {
+            Ui.toast(this, R.string.auto_no_adapter);
+            return;
+        }
+        if (repo.accessPoints.isEmpty()) {
+            Ui.toast(this, R.string.auto_none);
+            return;
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.auto_confirm_title)
+                .setMessage(R.string.auto_confirm_body)
+                .setNegativeButton(R.string.generic_cancel, null)
+                .setPositiveButton(R.string.auto_start, (dialog, which) -> {
+                    Ui.vibrateAutoStart(this);
+                    repo.startAutoAttack();
+                })
+                .show();
     }
 
     @Override
@@ -184,7 +207,7 @@ public class ScanActivity extends AppCompatActivity implements Repo.Listener {
     /** Opens the adapter without asking for permission, only when one is already granted. */
     private void autoScanIfReady() {
         if (repo.scanning || repo.attacking || repo.capturing || repo.walking
-                || !repo.accessPoints.isEmpty()) {
+                || repo.autoAttacking || !repo.accessPoints.isEmpty()) {
             return;
         }
         UsbDevice device = usb.findAttached();
@@ -232,7 +255,7 @@ public class ScanActivity extends AppCompatActivity implements Repo.Listener {
     /** A scan the user asked for: the fresh list replays the entrance animation. */
     private void scanNow() {
         if (repo.scanning || repo.attacking || repo.capturing || repo.harvestingPmkid
-                || repo.walking) {
+                || repo.walking || repo.autoAttacking) {
             return;
         }
         adapter.animateNextSubmit();
@@ -272,8 +295,15 @@ public class ScanActivity extends AppCompatActivity implements Repo.Listener {
 
         b.progress.setVisibility(repo.scanning ? View.VISIBLE : View.GONE);
         b.btnScan.setEnabled(!repo.scanning && !repo.attacking && !repo.capturing
-                && !repo.walking);
+                && !repo.harvestingPmkid && !repo.walking && !repo.autoAttacking);
         b.btnScan.setText(repo.scanning ? R.string.scan_btn_scanning : R.string.scan_btn_scan);
+        b.btnAuto.setAlpha(repo.autoAttacking ? 0.5f : 1f);
+        String autoStatus = repo.autoStatus == null ? "" : repo.autoStatus.trim();
+        boolean showAutoStatus = !autoStatus.isEmpty();
+        b.autoStatus.setVisibility(showAutoStatus ? View.VISIBLE : View.GONE);
+        if (showAutoStatus) {
+            b.autoStatus.setText(autoStatus);
+        }
 
         PixieError error = repo.error;
         boolean showError = error != null && !repo.scanning;

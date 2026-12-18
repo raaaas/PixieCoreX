@@ -7,7 +7,7 @@
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
-    <!-- Header: the menu opens Tools, then the title, then support/history. -->
+    <!-- Header: the menu opens Tools, then the title, then auto/walk/history. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -65,13 +65,14 @@
         </LinearLayout>
 
         <ImageButton
-            android:id="@+id/btnSupport"
+            android:id="@+id/btnAuto"
             android:layout_width="46dp"
             android:layout_height="46dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/cd_support"
+            android:contentDescription="@string/cd_auto_attack"
             android:padding="11dp"
-            android:src="@drawable/ic_telegram" />
+            android:src="@drawable/ic_auto"
+            app:tint="@color/ink" />
 
         <ImageButton
             android:id="@+id/btnWalk"
@@ -135,6 +136,24 @@
             android:layout_height="wrap_content"
             android:textAppearance="@style/TextAppearance.PixieDust.Caption" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/autoStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/screen_pad"
+        android:layout_marginTop="6dp"
+        android:layout_marginEnd="@dimen/screen_pad"
+        android:background="@drawable/bg_mono"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingStart="12dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="8dp"
+        android:textAppearance="@style/TextAppearance.PixieDust.Caption"
+        android:textColor="@color/indigo"
+        android:visibility="gone" />
 
     <!-- List / empty / progress -->
     <FrameLayout

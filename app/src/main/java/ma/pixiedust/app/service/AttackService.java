@@ -96,8 +96,8 @@ public class AttackService extends Service {
             // Android 12+ can refuse FGS start from the background; the attempt continues.
         }
 
-        if (wakeLock != null && !wakeLock.isHeld()) {
-            wakeLock.acquire(15 * 60 * 1000L);
+        if (wakeLock != null) {
+            wakeLock.acquire(60 * 60 * 1000L);
         }
         return START_NOT_STICKY;
     }

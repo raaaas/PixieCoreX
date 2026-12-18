@@ -232,6 +232,15 @@ public final class Ui {
      * has no vibrator or the system blocks it.
      */
     public static void vibrateSuccess(Context context) {
+        vibratePattern(context, new long[]{0L, 45L, 70L, 130L});
+    }
+
+    /** Three clear pulses so auto attack start is obvious even with the phone in a pocket. */
+    public static void vibrateAutoStart(Context context) {
+        vibratePattern(context, new long[]{0L, 120L, 90L, 120L, 90L, 220L});
+    }
+
+    private static void vibratePattern(Context context, long[] pattern) {
         try {
             android.os.Vibrator vibrator;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -246,7 +255,6 @@ public final class Ui {
             if (vibrator == null || !vibrator.hasVibrator()) {
                 return;
             }
-            long[] pattern = {0L, 45L, 70L, 130L};
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 vibrator.vibrate(android.os.VibrationEffect.createWaveform(pattern, -1));
             } else {
